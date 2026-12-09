@@ -59,7 +59,7 @@ WHERE r.status = 'running' AND t.deleted_at IS NULL
 ORDER BY r.requested_at DESC LIMIT 50
 """
 T3_WAITING = """
-SELECT q.thread_id, q.kind, q.created_at, t.title, p.title
+SELECT q.thread_id, q.created_at, t.title, p.title
 FROM orchestration_v2_projection_runtime_requests q
 JOIN orchestration_v2_projection_threads t ON t.thread_id = q.thread_id
 LEFT JOIN projection_projects p ON p.project_id = t.project_id
@@ -96,10 +96,9 @@ def collect_t3(home=None):
         except (ValueError, AttributeError):
             model = None
         threads.setdefault(thread_id, {"title": (title or "")[:200], "project": (project or "")[:120] or None, "provider": provider, "model": model if isinstance(model, str) else None, "started_at": started, "delegated": str(thread_id).startswith("thread:delegated-task"), "running": True, "waiting": False})
-    for thread_id, kind, created, title, project in waiting:
+    for thread_id, created, title, project in waiting:
         thread = threads.setdefault(thread_id, {"title": (title or "")[:200], "project": (project or "")[:120] or None, "provider": None, "model": None, "started_at": created, "delegated": str(thread_id).startswith("thread:delegated-task"), "running": False, "waiting": False})
         thread["waiting"] = True
-        thread["waiting_kind"] = kind
     result["threads"] = list(threads.values())
     result["running"] = sum(1 for thread in threads.values() if thread["running"])
     result["waiting"] = sum(1 for thread in threads.values() if thread["waiting"])

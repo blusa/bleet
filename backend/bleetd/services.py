@@ -66,9 +66,10 @@ def parse_t3(raw, collected_at):
             continue
         text = lambda key, limit: str(thread.get(key))[:limit] if isinstance(thread.get(key), str) else None
         threads.append({"title": text("title", 200) or "", "project": text("project", 120), "provider": text("provider", 40), "model": text("model", 80), "started_at": text("started_at", 40), "delegated": bool(thread.get("delegated")), "running": bool(thread.get("running")), "waiting": bool(thread.get("waiting"))})
-    error = raw.get("error") if isinstance(raw.get("error"), str) else None
+    # Remote text is never kept: any reported problem becomes one fixed message.
+    error = "T3 state unavailable or in an unrecognized format" if raw.get("error") else None
     count = lambda key: raw.get(key) if isinstance(raw.get(key), int) and not error else None
-    return {"installed": True, "running": count("running"), "waiting": count("waiting"), "threads": threads, "error": error[:200] if error else None, "collected_at": collected_at, "stale": False}
+    return {"installed": True, "running": count("running"), "waiting": count("waiting"), "threads": threads, "error": error, "collected_at": collected_at, "stale": False}
 
 
 ANSI = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
@@ -125,8 +126,8 @@ class Gateway:
             if found is None:
                 merged[host_id] = host
                 continue
-            # Administrator settings win; discovery contributes live network facts.
-            merged[host_id] = host.model_copy(update={"source": found.source, "os": found.os, "network": found.network, "network_online": found.network_online, "magic_dns": host.magic_dns or found.magic_dns})
+            # Only fields the administrator wrote win; omitted ones (e.g. is_t3) stay discovered.
+            merged[host_id] = found.model_copy(update={key: getattr(host, key) for key in host.model_fields_set - {"id", "source"}})
         self.hosts = merged
         for source in ("tailscale", "zerotier"):
             if source in self._source_status:
@@ -250,6 +251,11 @@ class Gateway:
                 self._snapshot = {"schema_version": 1, "collected_at": utcnow(), "gateway": {"id": "bleetd", "name": self.config.gateway_name, "version": VERSION}, "sources": self.sources(), "hosts": hosts, "events": self.state.events(50), "errors": errors}
                 self._last_poll = time.monotonic()
             result = copy.deepcopy(self._snapshot)
+        # Read preferences now, not at collection time: a hide that lands during an
+        # in-flight collection still applies to this and every later response.
+        hidden = self.state.hidden_hosts()
+        for host in result["hosts"]:
+            host["hidden"] = host["id"] in hidden
         if not include_hidden:
             result["hosts"] = [host for host in result["hosts"] if not host["hidden"]]
         return result

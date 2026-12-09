@@ -273,3 +273,44 @@ def test_web_identity_reaches_only_dashboard_routes(tmp_path, identities, monkey
         bearer = {"Authorization": "Bearer " + token}
         assert client.get("/v1/snapshot?include_hidden=1", headers=bearer).status_code == 403
         assert client.put("/v1/hosts/ts:x/hidden", headers=bearer, json={"hidden": True}).status_code == 403
+
+
+async def test_whois_brackets_ipv6_tailnet_clients(monkeypatch):
+    from bleetd import discovery
+    paths = []
+
+    async def localapi(socket, path, timeout=5):
+        paths.append(path)
+        return {"Node": {"Name": "deedee.tail0.ts.net.", "Tags": []}, "UserProfile": {"LoginName": "owner@example.com"}}
+    monkeypatch.setattr(discovery, "localapi", localapi)
+    assert (await discovery.whois("/sock", "fd7a:115c:a1e0::1"))["login"] == "owner@example.com"
+    assert (await discovery.whois("/sock", "100.1.0.9"))["node"] == "deedee"
+    assert paths == ["/localapi/v0/whois?addr=%5Bfd7a%3A115c%3Aa1e0%3A%3A1%5D%3A1", "/localapi/v0/whois?addr=100.1.0.9%3A1"]
+
+
+async def test_override_changes_only_written_fields_and_remote_t3_errors_are_fixed(tmp_path, monkeypatch):
+    raw = dict(LINUX, t3={"installed": False})
+    override = Host.model_validate({"id": "ts:brak", "name": "BRAK", "address": "brak.tail0.ts.net", "ssh_target": "admin@brak.tail0.ts.net"})
+    gateway = gateway_with(tmp_path, FakeSSH(raw), monkeypatch, [override])
+    brak = next(host for host in (await gateway.snapshot())["hosts"] if host["id"] == "ts:brak")
+    assert brak["is_t3"] is False  # no T3 install detected; the Host default must not force True
+    assert gateway.hosts["ts:brak"].ssh_target == "admin@brak.tail0.ts.net" and gateway.hosts["ts:brak"].network_online is True
+    from bleetd.services import parse_t3
+    leaked = parse_t3({"installed": True, "error": "token=secret-value at /home/x"}, "2026-12-09T00:00:00Z")
+    assert leaked["running"] is None and "secret" not in leaked["error"]
+
+
+async def test_hide_during_inflight_collection_still_applies(tmp_path, monkeypatch):
+    release = asyncio.Event()
+
+    class SlowSSH(FakeSSH):
+        async def run(self, host, command, **kwargs):
+            await release.wait()
+            return await super().run(host, command, **kwargs)
+    gateway = gateway_with(tmp_path, SlowSSH(), monkeypatch, cache=60)
+    pending = asyncio.create_task(gateway.snapshot())
+    await asyncio.sleep(0.01)
+    gateway.set_hidden("ts:brak", True)
+    release.set()
+    await pending
+    assert "ts:brak" not in {host["id"] for host in (await gateway.snapshot())["hosts"]}  # served from cache

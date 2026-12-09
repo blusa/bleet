@@ -12,6 +12,7 @@ import re
 import time
 import urllib.error
 import urllib.request
+from urllib.parse import quote
 from pathlib import Path
 
 from .config import DNS, TARGET, Host
@@ -133,11 +134,12 @@ def parse_tailscale(root, discovery):
 async def whois(socket_path, ip):
     """Tailscale identity of a tailnet address: (login, node short name, tags) or None."""
     try:
-        ipaddress.ip_address(ip)
+        address = ipaddress.ip_address(ip)
     except ValueError:
         return None
+    endpoint = f"[{address}]:1" if address.version == 6 else f"{address}:1"
     try:
-        info = await localapi(socket_path, f"/localapi/v0/whois?addr={ip}:1", timeout=3)
+        info = await localapi(socket_path, f"/localapi/v0/whois?addr={quote(endpoint)}", timeout=3)
     except SourceError:
         return None
     node = info.get("Node") or {}

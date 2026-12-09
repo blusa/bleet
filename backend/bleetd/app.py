@@ -1,6 +1,7 @@
 """Bleet API v1 and MCP sharing one authenticated service layer."""
 import asyncio
 import ipaddress
+import re
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -37,8 +38,14 @@ class Hidden(BaseModel):
 
 WEB = Path(__file__).with_name("web")
 WEB_FILES = {"/": ("index.html", "text/html"), "/web/app.js": ("app.js", "text/javascript"), "/web/style.css": ("style.css", "text/css")}
-# Paths the web dashboard may reach with a Tailscale identity instead of a bearer token.
-WEB_PATHS = ("/v1/snapshot", "/v1/t3/pair", "/v1/hosts/", "/v1/web/identity")
+# Exact routes the web dashboard may reach with a Tailscale identity instead of a bearer token.
+WEB_ROUTES = {("GET", "/v1/snapshot"), ("POST", "/v1/t3/pair"), ("GET", "/v1/web/identity")}
+WEB_HIDE = re.compile(r"/v1/hosts/[^/]+/hidden\Z")
+
+
+def web_route(scope):
+    method, path = scope.get("method"), scope["path"]
+    return (method, path) in WEB_ROUTES or (method == "PUT" and bool(WEB_HIDE.fullmatch(path)))
 WEB_SCOPES = ["hosts:manage", "read", "t3:pair"]
 
 
@@ -111,7 +118,7 @@ class Authentication:
             authorization = headers.get(b"authorization", b"").decode("latin1")
             token = authorization[7:] if authorization.startswith("Bearer ") else ""
             principal = self.state.authenticate(token) if token else None
-            if principal is None and not token and self.web and scope["type"] == "http" and path.startswith(WEB_PATHS):
+            if principal is None and not token and self.web and scope["type"] == "http" and web_route(scope):
                 principal = await self.web.principal(scope, headers)
             if principal is None:
                 if scope["type"] == "websocket":
