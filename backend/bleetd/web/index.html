@@ -25,13 +25,28 @@
   <section class="tiles" id="tiles" aria-label="Resumen"></section>
 
   <section class="toolbar" aria-label="Filtros">
-    <input type="search" id="search" placeholder="Buscar máquina…" autocomplete="off" aria-label="Buscar máquina">
-    <div class="seg" role="group" aria-label="Mostrar">
+    <input type="search" id="search" placeholder="Buscar máquina…  /" autocomplete="off" aria-label="Buscar máquina">
+    <div class="seg" role="group" aria-label="Filtrar">
       <button type="button" data-filter="all" aria-pressed="true">Todas</button>
       <button type="button" data-filter="online" aria-pressed="false">En línea</button>
-      <button type="button" data-filter="working" aria-pressed="false">Trabajando</button>
       <button type="button" data-filter="t3" aria-pressed="false">Con T3</button>
+      <button type="button" data-filter="gpu" aria-pressed="false">Con GPU</button>
     </div>
+    <label class="select">Agrupar
+      <select id="group-by">
+        <option value="state">Por estado</option>
+        <option value="network">Por red</option>
+        <option value="none">Sin agrupar</option>
+      </select>
+    </label>
+    <label class="select">Ordenar
+      <select id="sort-by">
+        <option value="name">Por nombre</option>
+        <option value="cpu">Por CPU</option>
+        <option value="gpu">Por GPU</option>
+        <option value="ram">Por RAM</option>
+      </select>
+    </label>
     <label class="check"><input type="checkbox" id="show-hidden"> Mostrar ocultas</label>
     <div class="scale" aria-hidden="true"><span>Núcleos</span><span>0 %</span><span class="ramp"></span><span>100 %</span><span class="cell unknown"></span><span>sin dato</span></div>
   </section>
