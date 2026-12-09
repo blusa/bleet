@@ -139,12 +139,18 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .select { display: inline-flex; align-items: center; gap: 6px; color: var(--text-secondary); font-size: 13px; }
 .select select { background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--hairline); border-radius: 8px; padding: 6px 8px; font: inherit; }
 
-/* Narrow windows: the row wraps into two lines instead of squeezing columns. */
-@media (max-width: 1100px) {
+/* Narrower windows: two lines per row, machine · activity · actions above and
+   CPU · RAM · GPU below, before the six desktop columns run out of room. */
+@media (max-width: 1240px) {
   .cols { display: none; }
-  .line { grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-  .line .actions { grid-column: 1 / -1; justify-content: flex-start; }
+  .line { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 8px 18px; }
+  .line > .actions { grid-column: 3; grid-row: 1; }
   .line.no-metrics .note { grid-column: 1 / -1; }
+}
+/* Phones and very narrow windows: one column. */
+@media (max-width: 720px) {
+  .line { grid-template-columns: minmax(0, 1fr); }
+  .line > .actions { grid-column: auto; grid-row: auto; justify-content: flex-start; }
   .line > .none { display: none; }
 }
 

@@ -137,9 +137,10 @@ function gpuLoad(host) {
   const values = ((live(host) || {}).gpus || []).map((gpu) => gpu.usage_percent).filter((v) => v !== null && v !== undefined);
   return values.length ? Math.max(...values) : null;
 }
-function gpuBusy(host) {
-  return ((live(host) || {}).gpus || []).some((gpu) => gpu.usage_percent >= BUSY_GPU && gpu.memory_total_bytes && gpu.memory_used_bytes / gpu.memory_total_bytes * 100 >= BUSY_VRAM);
+function training(gpu) {
+  return gpu.usage_percent >= BUSY_GPU && Boolean(gpu.memory_total_bytes) && gpu.memory_used_bytes / gpu.memory_total_bytes * 100 >= BUSY_VRAM;
 }
+function trainingGPUs(host) { return ((live(host) || {}).gpus || []).filter(training); }
 function cpuLoad(host) { const cpu = (live(host) || {}).cpu; return cpu ? cpu.usage_percent ?? null : null; }
 function ramLoad(host) {
   const memory = (live(host) || {}).memory;
@@ -150,7 +151,7 @@ function hasGPU(host) { return ((host.metrics || {}).gpus || []).some((gpu) => g
 // Simple on purpose: T3 threads running or waiting, or a GPU busy right now.
 function state(host) {
   if (host.status === "offline") return "off";
-  if (working(host) || waiting(host) || gpuBusy(host)) return "running";
+  if (working(host) || waiting(host) || trainingGPUs(host).length) return "running";
   return "idle";
 }
 
@@ -160,7 +161,7 @@ function visible(host) {
     const haystack = `${host.name} ${host.address} ${host.os || ""} ${host.network || ""} ${host.source}`.toLowerCase();
     if (!haystack.includes(ui.search)) return false;
   }
-  if (ui.filter === "online") return host.status !== "offline";
+  if (ui.filter === "online") return host.status === "online" || host.status === "degraded";
   if (ui.filter === "t3") return host.is_t3;
   if (ui.filter === "gpu") return hasGPU(host);
   return true;
@@ -223,15 +224,15 @@ function render() {
 }
 
 function renderTiles(hosts) {
-  const online = hosts.filter((host) => host.status !== "offline").length;
+  const online = hosts.filter((host) => host.status === "online" || host.status === "degraded").length;
   const running = hosts.filter((host) => state(host) === "running");
   const threads = hosts.filter(working).reduce((sum, host) => sum + host.t3.running, 0);
   const pending = hosts.filter(waiting);
   const gpus = hosts.flatMap((host) => (live(host) || {}).gpus || []).filter((gpu) => gpu.usage_percent !== null && gpu.usage_percent !== undefined);
-  const gpusBusy = gpus.filter((gpu) => gpu.usage_percent >= BUSY_GPU && gpu.memory_total_bytes && gpu.memory_used_bytes / gpu.memory_total_bytes * 100 >= BUSY_VRAM).length;
+  const gpusBusy = gpus.filter(training).length;
   const tile = (label, value, sub, attention) => h("div", { class: attention ? "tile attention" : "tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, ...value), h("div", { class: "sub" }, sub));
   $("tiles").replaceChildren(
-    tile("En línea", [String(online), h("small", {}, ` / ${hosts.length}`)], `${hosts.length - online} apagadas`),
+    tile("En línea", [String(online), h("small", {}, ` / ${hosts.length}`)], `${hosts.length - online} apagadas o sin confirmar`),
     tile("Running", [String(running.length), h("small", {}, running.length === 1 ? " máquina" : " máquinas")], `${threads} ${threads === 1 ? "hilo" : "hilos"} de T3 corriendo`),
     tile("Esperando tu respuesta", [String(pending.reduce((sum, host) => sum + host.t3.waiting, 0))], pending.length ? pending.map((host) => host.name).join(", ") : "Nada pendiente", pending.length > 0),
     tile("GPU entrenando", [String(gpusBusy), h("small", {}, ` / ${gpus.length}`)], `uso ≥ ${BUSY_GPU} % y VRAM ≥ ${BUSY_VRAM} %`),
@@ -305,12 +306,14 @@ function activity(host) {
       if (!host.t3.running && !host.t3.waiting) pills.push(h("span", { class: "pill" }, "T3 libre"));
     }
   }
-  if (!working(host) && !waiting(host) && gpuBusy(host)) pills.push(h("span", { class: "pill working" }, `GPU ${Math.round(gpuLoad(host))} %`));
+  const busy = trainingGPUs(host);
+  if (!working(host) && !waiting(host) && busy.length) pills.push(h("span", { class: "pill working" }, `GPU ${Math.round(Math.max(...busy.map((gpu) => gpu.usage_percent)))} %`));
   return pills.length ? h("div", { class: "activity" }, pills) : h("span", { class: "none" }, host.status === "offline" ? "" : "—");
 }
 
 function row(host) {
-  const metrics = host.status !== "offline" && !host.hidden ? host.metrics : null;
+  // Only fresh readings: a stale sample gives way to the reason and its measurement time.
+  const metrics = host.hidden ? null : live(host);
   const classes = ["row", `state-${state(host)}`, host.hidden ? "hidden-host" : "", waiting(host) ? "waiting" : ""].filter(Boolean).join(" ");
   const meta = [host.os, networkName(host), host.address].filter(Boolean).join(" · ");
   const badges = [];
@@ -333,7 +336,9 @@ function row(host) {
       gpuCell(metrics.gpus || []));
   } else {
     const error = host.metrics_error && host.status !== "offline" && host.collector !== "none" && !host.hidden;
-    cells.push(h("div", { class: error ? "note error" : "note", title: error ? reason(host.metrics_error) : null }, error ? reason(host.metrics_error) : noteText(host)));
+    const last = error && host.metrics ? ` · última medición ${ago(host.metrics.collected_at)}` : "";
+    const text = error ? reason(host.metrics_error) + last : noteText(host);
+    cells.push(h("div", { class: error ? "note error" : "note", title: text }, text));
   }
 
   const actions = [];
