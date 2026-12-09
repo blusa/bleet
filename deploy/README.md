@@ -9,9 +9,19 @@ Persistent data lives at `/mnt/user/appdata/bleet`:
 
 - `state/`: token hashes, enrollment and metrics/history; owned by UID/GID 10001.
 - `config/config.json`: administrative allowlist, using `config.zorak.example.json`.
+- `config/zerotier-token`: ZeroTier Central API token (discovery), mode 600, UID 10001.
 - `ssh/id_ed25519`: dedicated identity generated on ZORAK, mode 600, UID 10001.
+  Its public half is distributed by the fleet profile (`fleet/profiles/keys`), so
+  every newly enrolled machine is measured automatically.
 - `ssh/known_hosts`: host keys obtained through trusted management connections.
 - `releases/<id>/source/`: source snapshot, mounted read-only at `/code/blussh`.
+
+Discovery and the web dashboard's identity check use the host's tailscaled socket,
+bind-mounted at `/var/run/tailscale/tailscaled.sock` (non-root LocalAPI access is
+read-only: status and whois). The compose network is pinned to `172.30.87.0/24`;
+`web.trusted_proxies` trusts only its gateway `172.30.87.1`, which is where Caddy's
+loopback connections arrive. With `trust_on_first_use`, new host keys are pinned in
+`state/known_hosts`; if a machine is reinstalled, delete its line there.
 
 The container runs as UID 10001 with a read-only filesystem, a temporary `/tmp`,
 all capabilities dropped, and read-only SSH/config/code mounts. Four fixed host

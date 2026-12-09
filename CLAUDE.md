@@ -85,6 +85,18 @@ URL with `wl-copy --sensitive`. Never print, log or persist the pairing token.
 then `omarchy restart shell` after QML edits (symlinked plugins don't
 hot-reload).
 
+### Gateway and web dashboard (`backend/`)
+`bleetd` (FastAPI, Docker on ZORAK, `https://bleet.zorak.blusa.cloud`) serves the
+iOS app, the MCP and the desktop web dashboard (`backend/bleetd/web/`, served at
+`/`). It discovers hosts itself (tailscaled LocalAPI socket + ZeroTier Central),
+so no client keeps its own inventory; configured `hosts` are only per-ID
+overrides. Metrics come over SSH with the service key (installed by the fleet
+profile; host keys trusted on first use), plus read-only T3 thread activity from
+`~/.t3/userdata/statev2.sqlite` (titles only). The web page has no login: access
+is by Tailscale identity (`web.users/tags/nodes`, tailscaled `whois`). Contract:
+`shared/api-contract.md`; design: `docs/superpowers/specs/2026-12-09-web-dashboard-discovery-design.md`.
+Tests: `cd backend && uv run pytest`.
+
 ## Common Development Tasks
 
 ### Adding a new host source

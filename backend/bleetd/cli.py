@@ -42,7 +42,7 @@ def main():
     if args.command == "serve":
         import uvicorn
         from .app import create_app
-        uvicorn.run(create_app(config), host=args.host, port=args.port, access_log=False, log_level="warning", ws_max_size=65536, server_header=False)
+        uvicorn.run(create_app(config), host=args.host, port=args.port, access_log=False, log_level="warning", ws_max_size=65536, server_header=False, proxy_headers=False)
         return
     state = State(config.state_dir / "state.db")
     if args.command == "revoke":

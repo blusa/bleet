@@ -50,6 +50,61 @@ def collect_linux(proc_root=Path("/proc"), sys_cpu_root=Path("/sys/devices/syste
     return result
 
 
+T3_RUNNING = """
+SELECT r.thread_id, r.provider, r.requested_at, r.payload_json, t.title, p.title
+FROM orchestration_v2_projection_runs r
+JOIN orchestration_v2_projection_threads t ON t.thread_id = r.thread_id
+LEFT JOIN projection_projects p ON p.project_id = t.project_id
+WHERE r.status = 'running' AND t.deleted_at IS NULL
+ORDER BY r.requested_at DESC LIMIT 50
+"""
+T3_WAITING = """
+SELECT q.thread_id, q.created_at, t.title, p.title
+FROM orchestration_v2_projection_runtime_requests q
+JOIN orchestration_v2_projection_threads t ON t.thread_id = q.thread_id
+LEFT JOIN projection_projects p ON p.project_id = t.project_id
+WHERE q.resolved_at IS NULL AND q.status NOT IN ('resolved', 'cancelled', 'canceled', 'expired', 'failed', 'rejected')
+  AND t.deleted_at IS NULL
+ORDER BY q.created_at DESC LIMIT 50
+"""
+
+
+def collect_t3(home=None):
+    """Running T3 threads and unanswered requests: titles and timing only, read-only.
+
+    Never reads message contents. An unknown schema is reported, not shown as idle.
+    """
+    database = Path(home or Path.home()) / ".t3/userdata/statev2.sqlite"
+    if not database.is_file():
+        return {"installed": False}
+    result = {"installed": True, "threads": [], "running": None, "waiting": None, "error": None}
+    try:
+        import sqlite3
+        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True, timeout=2)
+        try:
+            running = connection.execute(T3_RUNNING).fetchall()
+            waiting = connection.execute(T3_WAITING).fetchall()
+        finally:
+            connection.close()
+    except Exception:
+        result["error"] = "T3 state unavailable or in an unrecognized format"
+        return result
+    threads = {}
+    for thread_id, provider, started, payload, title, project in running:
+        try:
+            model = (json.loads(payload or "{}").get("modelSelection") or {}).get("model")
+        except (ValueError, AttributeError):
+            model = None
+        threads.setdefault(thread_id, {"title": (title or "")[:200], "project": (project or "")[:120] or None, "provider": provider, "model": model if isinstance(model, str) else None, "started_at": started, "delegated": str(thread_id).startswith("thread:delegated-task"), "running": True, "waiting": False})
+    for thread_id, created, title, project in waiting:
+        thread = threads.setdefault(thread_id, {"title": (title or "")[:200], "project": (project or "")[:120] or None, "provider": None, "model": None, "started_at": created, "delegated": str(thread_id).startswith("thread:delegated-task"), "running": False, "waiting": False})
+        thread["waiting"] = True
+    result["threads"] = list(threads.values())
+    result["running"] = sum(1 for thread in threads.values() if thread["running"])
+    result["waiting"] = sum(1 for thread in threads.values() if thread["waiting"])
+    return result
+
+
 def collect():
     result = {"platform": platform.system().lower()}
     if result["platform"] == "linux":
@@ -71,6 +126,10 @@ def collect():
         result["sample_window_ms"] = 1000
     else:
         raise RuntimeError("unsupported platform")
+    try:
+        result["t3"] = collect_t3()
+    except Exception:
+        result["t3"] = {"installed": None, "error": "T3 state unavailable"}
     result["collected_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat().replace("+00:00", "Z")
     return result
 
