@@ -26,17 +26,19 @@ def build_mcp(gateway, repositories):
 
     @mcp.tool(annotations=read)
     async def list_hosts() -> dict:
-        """Return configured inventory, current statuses, and measurement times."""
+        """Return discovered (Tailscale/ZeroTier) and configured hosts, statuses, T3 activity and measurement times."""
         require("read")
         return await gateway.snapshot()
 
     @mcp.tool(annotations=read)
     async def get_host(host_id: str) -> dict:
-        """Get one allowlisted host including hardware metrics and freshness."""
+        """Get one known host including hardware metrics, T3 activity and freshness."""
         require("read")
-        gateway.resolve(host_id)
-        snapshot = await gateway.snapshot()
-        return next(host for host in snapshot["hosts"] if host["id"] == host_id)
+        snapshot = await gateway.snapshot(include_hidden=True)
+        host = next((host for host in snapshot["hosts"] if host["id"] == host_id), None)
+        if host is None:
+            raise ValueError("unknown host")
+        return host
 
     @mcp.tool(annotations=read)
     async def get_hardware(host_id: str) -> dict:
@@ -53,7 +55,7 @@ def build_mcp(gateway, repositories):
     async def get_metrics_history(host_id: str, limit: int = 120) -> dict:
         """Bounded persisted samples with original measurement timestamps."""
         require("read")
-        gateway.resolve(host_id)
+        gateway.known(host_id)
         samples = gateway.state.history(host_id, limit)
         return {"host_id": host_id, "samples": samples, "history_available": bool(samples)}
 
@@ -65,10 +67,10 @@ def build_mcp(gateway, repositories):
 
     @mcp.tool(annotations=read)
     async def get_sources() -> dict:
-        """Configured inventory source and current collector errors."""
+        """Inventory sources (Tailscale, ZeroTier, configured) and current collector errors."""
         require("read")
         snapshot = await gateway.snapshot()
-        return {"collected_at": snapshot["collected_at"], "sources": [{"id": "configured", "status": "ok", "hosts": len(gateway.hosts)}], "errors": snapshot["errors"]}
+        return {"collected_at": snapshot["collected_at"], "sources": snapshot["sources"], "errors": snapshot["errors"]}
 
     @mcp.tool(annotations=read)
     async def list_repositories() -> dict:
@@ -108,7 +110,7 @@ def build_mcp(gateway, repositories):
 
     @mcp.tool(annotations=ToolAnnotations(readOnlyHint=False, destructiveHint=False, idempotentHint=False, openWorldHint=True))
     async def create_t3_pairing(host_id: str, output: Literal["link", "qr", "both"] = "both") -> list[TextContent | ImageContent]:
-        """Issue a sensitive 1h T3 pairing link/PNG on an allowlisted host. Client history may retain it."""
+        """Issue a sensitive 1h T3 pairing link/PNG on a known T3 host. Client history may retain it."""
         require("t3:pair")
         result = await gateway.pair(host_id, output)
         png = result.pop("qr_png_base64")

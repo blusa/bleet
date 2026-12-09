@@ -13,7 +13,23 @@ uv run bleetd serve --config /absolute/path/config.json --host 127.0.0.1 --port 
 
 Copy `config.example.json` to an external/private `config.json`, replace placeholder addresses/users, and create the state directory. `repositories` maps names to existing directories on the gateway/container, preferably read-only mounts. An absent repository root is a startup error. There are no implicit home-directory roots. Remote code access uses administrator-mounted read-only snapshots/filesystems; v1 does not execute client-supplied remote code commands. Revisions and observation dates identify the mounted worktree, not an independently refreshed remote index.
 
-Each host has an immutable API `id`, human `name`, client-resolvable `address`, validated administrative `ssh_target`, optional `port` and `magic_dns`, `enabled`, and `is_t3`. Clients pass only `id`; they cannot override a target, port, command, label or TTL. `is_t3` is configured inventory/capability, not a fabricated live T3 health probe. Network status remains `null` when it is not independently measured. A helper failure yields null metrics or stale cached metrics and a concise source error; it does not imply a VPN outage. Configured hosts remain visible during failures.
+## Inventory: automatic discovery
+
+With `discovery.tailscale_socket` (tailscaled LocalAPI; `tailscale_binary` runs `tailscale status --json` instead, for development) and `discovery.zerotier_token_file` (ZeroTier Central API token), the gateway lists every Tailscale peer plus itself and every authorized member of the token's ZeroTier networks (`zerotier_networks` filters), each cycle; ZeroTier refreshes every `zerotier_refresh_seconds` (60). Snapshot, MCP and every app use that list; a new machine appears without configuration. A failing source keeps its last list and reports `stale`. SSH targets come from the control plane, never from clients: `<user>@<MagicDNS name or ZeroTier IP>`, user from `discovery.ssh_users` (by ID, short name or display name) or `default_ssh_user`. Names that are not safe on an SSH command line are never collected. Hosts the control plane reports offline are not contacted. Windows/iOS/Android hosts are listed with `collector: "none"`. A failing host backs off (30 s doubling to 10 min) and reports a fixed reason: key not authorized, host key changed, unreachable, no `python3`.
+
+`trust_on_first_use: true` accepts an unknown SSH host key once (`StrictHostKeyChecking=accept-new`, over the VPN) into `<state_dir>/known_hosts` and pins it; the administrator's `known_hosts` still applies and a changed key fails closed until an administrator removes the stale line from the state file. The fleet profile installs the service's public key on each machine.
+
+The collector also reads `~/.t3/userdata/statev2.sqlite` read-only (titles, project, provider/model, start time; never message contents) to report running T3 threads and unresolved requests ("waiting for you"). A host with that file is T3-capable unless configured otherwise. An unknown T3 schema yields `t3.error` and null counts.
+
+Configured `hosts` are now overrides by `id` (for example ZORAK's `mounted_linux` collector or `is_t3: false`) or extra non-VPN hosts. Hiding a host (`PUT /v1/hosts/{id}/hidden`, scope `hosts:manage`) removes it from every client and stops its collection.
+
+## Web dashboard
+
+`GET /` serves the dashboard (static files in `bleetd/web/`, strict CSP, no third-party code). It polls `/v1/snapshot` every 5 s while visible and offers T3 copy-link and QR (the link stays in page memory only while the dialog is open) and hide/unhide. There is no login: `web.users` (Tailscale login names), `web.tags` and `web.nodes` list who may open it. The gateway resolves the browser's tailnet address with tailscaled `whois`; behind a reverse proxy it uses the last `X-Forwarded-For` hop only when the direct peer is in `web.trusted_proxies`. Identity-authenticated requests must carry `X-Bleet-Web: 1` (a CORS preflight that is never granted), the public Host and a matching Origin. The web principal gets `read`, `t3:pair` and `hosts:manage`, never terminal or MCP access.
+
+## Host fields
+
+Each host has an immutable API `id`, human `name`, client-resolvable `address`, validated administrative `ssh_target`, optional `port` and `magic_dns`, `enabled`, and `is_t3`. Clients pass only `id`; they cannot override a target, port, command, label or TTL. `is_t3` is configured capability or, when omitted for discovered hosts, detected from the T3 install. Network status remains `null` when it is not independently measured. A helper failure yields null metrics or stale cached metrics and a concise source error; it does not imply a VPN outage. Configured hosts remain visible during failures.
 
 ## Docker deployment
 

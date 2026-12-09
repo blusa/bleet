@@ -19,6 +19,10 @@ services:
       - ${BLEET_DATA_DIR:-/mnt/user/appdata/bleet}/config/config.json:/etc/bleetd/config.json:ro
       - ${BLEET_DATA_DIR:-/mnt/user/appdata/bleet}/ssh/known_hosts:/etc/bleetd/known_hosts:ro
       - ${BLEET_DATA_DIR:-/mnt/user/appdata/bleet}/ssh/id_ed25519:/etc/bleetd/ssh/id_ed25519:ro
+      # Discovery and web identity: tailscaled LocalAPI (status + whois, read-only access).
+      - /var/run/tailscale/tailscaled.sock:/var/run/tailscale/tailscaled.sock
+      # ZeroTier Central API token (read-only file, mode 600, owned by UID 10001).
+      - ${BLEET_DATA_DIR:-/mnt/user/appdata/bleet}/config/zerotier-token:/etc/bleetd/zerotier-token:ro
       - /proc/stat:/host/proc/stat:ro
       - /proc/meminfo:/host/proc/meminfo:ro
       - /proc/cpuinfo:/host/proc/cpuinfo:ro
@@ -32,8 +36,18 @@ services:
       timeout: 5s
       retries: 3
       start_period: 15s
+    networks: [default]
     logging:
       driver: json-file
       options:
         max-size: 10m
         max-file: "3"
+
+networks:
+  default:
+    # Pinned so the web identity trusts X-Forwarded-For only from this bridge's
+    # gateway (Caddy on the host, via the loopback port): see web.trusted_proxies.
+    ipam:
+      config:
+        - subnet: 172.30.87.0/24
+          gateway: 172.30.87.1

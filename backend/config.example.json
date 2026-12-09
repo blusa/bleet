@@ -1,15 +1,47 @@
 {
   "state_dir": "/var/lib/bleetd",
-  "gateway_name": "ZORAK",
+  "gateway_name": "GATEWAY",
   "known_hosts": "/etc/bleetd/known_hosts",
   "identity_file": "/etc/bleetd/ssh/id_ed25519",
-  "public_origin": "https://bleet.zorak.blusa.cloud",
-  "cache_seconds": 5,
+  "public_origin": "https://bleet.example.com",
+  "repositories": {
+    "blussh": "/code/blussh"
+  },
+  "trust_on_first_use": true,
+  "discovery": {
+    "tailscale_socket": "/var/run/tailscale/tailscaled.sock",
+    "zerotier_token_file": "/etc/bleetd/zerotier-token",
+    "default_ssh_user": "blusa",
+    "ssh_users": {
+      "ts:gateway": "root"
+    }
+  },
+  "web": {
+    "users": [
+      "<tailscale-login-of-the-owner>"
+    ],
+    "tags": [
+      "tag:workstation"
+    ],
+    "trusted_proxies": [
+      "172.30.87.1/32"
+    ]
+  },
   "hosts": [
-    {"id":"ts:brak","name":"BRAK","address":"brak.example.ts.net","ssh_target":"bleet@brak.example.ts.net","magic_dns":"brak.example.ts.net","source":"tailscale","is_t3":true},
-    {"id":"ts:dexter","name":"DEXTER","address":"dexter.example.ts.net","ssh_target":"bleet@dexter.example.ts.net","magic_dns":"dexter.example.ts.net","source":"tailscale","is_t3":true},
-    {"id":"ts:buster","name":"BUSTER","address":"buster.example.ts.net","ssh_target":"bleet@buster.example.ts.net","magic_dns":"buster.example.ts.net","source":"tailscale","is_t3":true},
-    {"id":"ts:zorak","name":"ZORAK","address":"zorak.example.ts.net","ssh_target":"bleet@zorak.example.ts.net","magic_dns":"zorak.example.ts.net","source":"tailscale","is_t3":true}
-  ],
-  "repositories": {"blussh": "/code/blussh"}
+    {
+      "id": "ts:gateway",
+      "name": "GATEWAY",
+      "collector": "mounted_linux",
+      "address": "gateway.example.ts.net",
+      "ssh_target": "root@gateway.example.ts.net",
+      "is_t3": false
+    },
+    {
+      "id": "ssh:lab",
+      "name": "LAB",
+      "address": "lab.example.net",
+      "ssh_target": "bleet@lab.example.net",
+      "is_t3": true
+    }
+  ]
 }

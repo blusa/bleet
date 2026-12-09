@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Bleet · Flota</title>
+<link rel="stylesheet" href="/web/style.css">
+<script src="/web/app.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand">
+    <span class="logo" aria-hidden="true"></span>
+    <h1>Bleet</h1>
+    <span class="muted" id="gateway"></span>
+  </div>
+  <div class="top-right">
+    <span class="muted" id="updated" aria-live="polite"></span>
+    <span class="chip" id="who" hidden></span>
+  </div>
+</header>
+
+<main>
+  <section class="tiles" id="tiles" aria-label="Resumen"></section>
+
+  <section class="toolbar" aria-label="Filtros">
+    <input type="search" id="search" placeholder="Buscar máquina…" autocomplete="off" aria-label="Buscar máquina">
+    <div class="seg" role="group" aria-label="Mostrar">
+      <button type="button" data-filter="all" aria-pressed="true">Todas</button>
+      <button type="button" data-filter="online" aria-pressed="false">En línea</button>
+      <button type="button" data-filter="working" aria-pressed="false">Trabajando</button>
+      <button type="button" data-filter="t3" aria-pressed="false">Con T3</button>
+    </div>
+    <label class="check"><input type="checkbox" id="show-hidden"> Mostrar ocultas</label>
+    <div class="scale" aria-hidden="true"><span>Núcleos</span><span>0 %</span><span class="ramp"></span><span>100 %</span><span class="cell unknown"></span><span>sin dato</span></div>
+  </section>
+
+  <div id="notice" class="notice" hidden></div>
+  <div id="groups"></div>
+</main>
+
+
+<dialog id="qr-dialog" aria-labelledby="qr-title">
+  <form method="dialog" class="dialog-body">
+    <h2 id="qr-title">Vincular T3</h2>
+    <p class="muted" id="qr-host"></p>
+    <div class="qr-frame" id="qr-frame"><img id="qr-img" alt="Código QR de vinculación de T3"></div>
+    <input id="qr-link" class="link-field" readonly hidden aria-label="Link de vinculación de T3">
+    <p class="warn-text">Es una credencial temporal: quien la escanee entra a T3 en esa máquina. Vence <span id="qr-exp"></span>.</p>
+    <div class="dialog-actions">
+      <button type="button" id="qr-copy">Copiar link</button>
+      <button value="close" class="primary">Cerrar</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="tooltip" class="tooltip" role="tooltip" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+</body>
+</html>

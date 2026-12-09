@@ -40,7 +40,7 @@ def test_http_auth_enrollment_and_scope(tmp_path):
     app = create_app(Config(state_dir=tmp_path, hosts=[]))
     state = app.state.state
     with TestClient(app) as client:
-        assert client.get("/health").json() == {"status": "ok", "version": "0.1.0"}
+        assert client.get("/health").json() == {"status": "ok", "version": "0.2.0"}
         assert client.get("/v1/snapshot").status_code == 401
         only_pair = state.issue_token("phone", ["t3:pair"])
         assert client.get("/v1/snapshot", headers={"Authorization": "Bearer " + only_pair}).status_code == 403

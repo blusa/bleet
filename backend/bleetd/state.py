@@ -42,6 +42,7 @@ class State:
             CREATE TABLE IF NOT EXISTS samples (id INTEGER PRIMARY KEY AUTOINCREMENT, host_id TEXT NOT NULL, time TEXT NOT NULL, metrics TEXT NOT NULL);
             CREATE INDEX IF NOT EXISTS samples_host ON samples(host_id, id);
             CREATE TABLE IF NOT EXISTS hosts (id TEXT PRIMARY KEY, snapshot TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS host_prefs (id TEXT PRIMARY KEY, hidden INTEGER NOT NULL DEFAULT 0);
             """)
 
     @contextmanager
@@ -113,6 +114,14 @@ class State:
             if metrics and not metrics.get("stale"):
                 db.execute("INSERT INTO samples(host_id,time,metrics) VALUES(?,?,?)", (host["id"], metrics["collected_at"], json.dumps(metrics)))
                 db.execute("DELETE FROM samples WHERE host_id=? AND id NOT IN (SELECT id FROM samples WHERE host_id=? ORDER BY id DESC LIMIT ?)", (host["id"], host["id"], keep))
+
+    def hidden_hosts(self):
+        with self.connection() as db:
+            return {row["id"] for row in db.execute("SELECT id FROM host_prefs WHERE hidden=1")}
+
+    def set_hidden(self, host_id, hidden):
+        with self.connection() as db:
+            db.execute("INSERT INTO host_prefs(id,hidden) VALUES(?,?) ON CONFLICT(id) DO UPDATE SET hidden=excluded.hidden", (host_id[:128], int(bool(hidden))))
 
     def cached_hosts(self):
         with self.connection() as db:
