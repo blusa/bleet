@@ -29,7 +29,8 @@ Linux counter mounts provide ZORAK CPU/memory/topology without installing Python
 on Unraid; the collector labels this `host_proc_sys_mount` and leaves GPU and
 network/SSH reachability unknown when not measured. It uses
 `100.100.100.100` for MagicDNS; ZORAK's system resolver does not resolve these
-names. Private keys and tokens must never enter a source snapshot or git.
+names. Quad-100 there does not resolve public names, so a second server
+(`BLEET_FALLBACK_DNS`, default `1.1.1.1`) serves the ZeroTier Central API. Private keys and tokens must never enter a source snapshot or git.
 
 For a prepared release source, run on ZORAK (use the real release ID):
 
