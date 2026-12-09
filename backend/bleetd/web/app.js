@@ -5,7 +5,12 @@
 
 const POLL_MS = 5000;
 const HEADERS = { "X-Bleet-Web": "1", "Accept": "application/json" };
-const ui = { filter: "all", search: "", showHidden: false, expanded: new Set(), busy: new Set() };
+const PREFS = "bleet.web.view";
+const saved = (() => { try { return JSON.parse(localStorage.getItem(PREFS)) || {}; } catch { return {}; } })();
+const ui = { filter: saved.filter || "all", group: saved.group || "state", sort: saved.sort || "name", showHidden: Boolean(saved.showHidden), search: "", expanded: new Set(), busy: new Set() };
+function savePrefs() {
+  try { localStorage.setItem(PREFS, JSON.stringify({ filter: ui.filter, group: ui.group, sort: ui.sort, showHidden: ui.showHidden })); } catch { /* private mode */ }
+}
 let snapshot = null;
 let timer = null;
 
@@ -117,24 +122,78 @@ function toast(text) {
 
 // ---------------------------------------------------------------- view model
 
-function working(host) { return (host.t3 && !host.t3.stale && (host.t3.running || 0) > 0); }
-function waiting(host) { return (host.t3 && !host.t3.stale && (host.t3.waiting || 0) > 0); }
+const BUSY_GPU = 30;   // % of GPU use that counts as "running" without T3 threads...
+const BUSY_VRAM = 10;  // ...with at least this % of its VRAM in use (a desktop alone does not count)
+const STATES = [
+  ["running", "Running", "Con hilos de T3 o entrenando en GPU"],
+  ["idle", "Idle", "Encendidas, sin trabajo a la vista"],
+  ["off", "Off", "Apagadas"],
+];
+
+function working(host) { return Boolean(host.t3 && !host.t3.stale && (host.t3.running || 0) > 0); }
+function waiting(host) { return Boolean(host.t3 && !host.t3.stale && (host.t3.waiting || 0) > 0); }
+function live(host) { return host.status === "online" && host.metrics && !host.metrics.stale ? host.metrics : null; }
+function gpuLoad(host) {
+  const values = ((live(host) || {}).gpus || []).map((gpu) => gpu.usage_percent).filter((v) => v !== null && v !== undefined);
+  return values.length ? Math.max(...values) : null;
+}
+function gpuBusy(host) {
+  return ((live(host) || {}).gpus || []).some((gpu) => gpu.usage_percent >= BUSY_GPU && gpu.memory_total_bytes && gpu.memory_used_bytes / gpu.memory_total_bytes * 100 >= BUSY_VRAM);
+}
+function cpuLoad(host) { const cpu = (live(host) || {}).cpu; return cpu ? cpu.usage_percent ?? null : null; }
+function ramLoad(host) {
+  const memory = (live(host) || {}).memory;
+  return memory && memory.total_bytes && memory.used_bytes !== null && memory.used_bytes !== undefined ? memory.used_bytes / memory.total_bytes * 100 : null;
+}
+function hasGPU(host) { return ((host.metrics || {}).gpus || []).some((gpu) => gpu.memory_kind === "dedicated"); }
+
+// Simple on purpose: T3 threads running or waiting, or a GPU busy right now.
+function state(host) {
+  if (host.status === "offline") return "off";
+  if (working(host) || waiting(host) || gpuBusy(host)) return "running";
+  return "idle";
+}
 
 function visible(host) {
   if (host.hidden && !ui.showHidden) return false;
   if (ui.search) {
-    const haystack = `${host.name} ${host.address} ${host.os || ""} ${host.network || ""}`.toLowerCase();
+    const haystack = `${host.name} ${host.address} ${host.os || ""} ${host.network || ""} ${host.source}`.toLowerCase();
     if (!haystack.includes(ui.search)) return false;
   }
-  if (ui.filter === "online") return host.status === "online" || host.status === "degraded";
-  if (ui.filter === "working") return working(host) || waiting(host);
+  if (ui.filter === "online") return host.status !== "offline";
   if (ui.filter === "t3") return host.is_t3;
+  if (ui.filter === "gpu") return hasGPU(host);
   return true;
 }
 
-function order(a, b) {
-  const rank = (host) => (waiting(host) ? 0 : working(host) ? 1 : host.status === "online" ? 2 : host.status === "degraded" ? 3 : host.status === "unknown" ? 4 : 5);
-  return rank(a) - rank(b) || a.name.localeCompare(b.name, "es", { sensitivity: "base" });
+function compare(a, b) {
+  const byName = a.name.localeCompare(b.name, "es", { sensitivity: "base" });
+  const load = { cpu: cpuLoad, gpu: gpuLoad, ram: ramLoad }[ui.sort];
+  if (!load) return byName;
+  // Highest first; unknown readings last, never treated as zero.
+  const x = load(a), y = load(b);
+  if (x === null && y === null) return byName;
+  if (x === null) return 1;
+  if (y === null) return -1;
+  return y - x || byName;
+}
+
+function networkName(host) {
+  return host.source === "zerotier" ? `ZeroTier · ${host.network || "red"}` : SOURCES[host.source] || host.source;
+}
+
+function grouped(hosts) {
+  if (ui.group === "none") return [["Todas las máquinas", null, hosts]];
+  if (ui.group === "network") {
+    const groups = new Map();
+    for (const host of hosts) {
+      const key = networkName(host);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(host);
+    }
+    return [...groups].map(([name, list]) => [name, null, list]);
+  }
+  return STATES.map(([key, name, hint]) => [name, hint, hosts.filter((host) => state(host) === key), key]);
 }
 
 // ---------------------------------------------------------------- render
@@ -142,86 +201,85 @@ function order(a, b) {
 function render() {
   if (!snapshot) return;
   const hosts = snapshot.hosts;
-  $("gateway").textContent = `${snapshot.gateway.name} · ${hosts.filter((h) => !h.hidden).length} máquinas`;
+  const shown = hosts.filter((host) => !host.hidden);
+  $("gateway").textContent = `${snapshot.gateway.name} · ${shown.length} máquinas`;
   $("updated").textContent = `Actualizado ${new Date(snapshot.collected_at).toLocaleTimeString("es-AR")}`;
-  renderTiles(hosts.filter((host) => !host.hidden));
+  renderTiles(shown);
 
-  const groups = new Map();
-  for (const host of hosts.filter(visible).sort(order)) {
-    const key = host.source === "zerotier" ? `ZeroTier · ${host.network || "red"}` : SOURCES[host.source] || host.source;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(host);
-  }
-  const container = $("groups");
+  const list = hosts.filter(visible).sort(compare);
   const sourceErrors = (snapshot.sources || []).filter((source) => source.message);
   const nodes = sourceErrors.map((source) => h("div", { class: "notice" }, h("strong", {}, `${SOURCES[source.id] || source.id}: `), source.message, source.status === "stale" ? " (se muestra la última lista conocida)" : ""));
-  for (const [name, list] of groups) {
-    const online = list.filter((host) => host.status === "online" || host.status === "degraded").length;
-    nodes.push(h("section", { class: "group" },
-      h("h2", {}, name, h("span", {}, `${online} de ${list.length} en línea`)),
-      h("div", { class: "grid" }, list.map(card))));
+  if (!list.length) nodes.push(h("p", { class: "empty" }, "No hay máquinas que coincidan con la búsqueda o el filtro."));
+  else {
+    nodes.push(h("div", { class: "cols", "aria-hidden": "true" }, h("span", {}, "Máquina"), h("span", {}, "Actividad"), h("span", {}, "CPU"), h("span", {}, "RAM"), h("span", {}, "GPU · VRAM"), h("span", {})));
+    for (const [name, hint, members, key] of grouped(list)) {
+      if (!members.length && ui.group === "state") continue;
+      nodes.push(h("section", { class: `group${key ? ` state-${key}` : ""}`, "aria-label": name },
+        h("h2", {}, name, h("span", { class: "count" }, String(members.length)), hint ? h("span", { class: "hint" }, hint) : null),
+        h("div", { class: "rows", role: "list" }, members.map(row))));
+    }
   }
-  if (!groups.size) nodes.push(h("p", { class: "empty" }, "No hay máquinas que coincidan con el filtro."));
-  container.replaceChildren(...nodes);
+  $("groups").replaceChildren(...nodes);
 }
 
 function renderTiles(hosts) {
-  const online = hosts.filter((host) => host.status === "online" || host.status === "degraded").length;
-  const busy = hosts.filter(working);
-  const threads = busy.reduce((sum, host) => sum + host.t3.running, 0);
+  const online = hosts.filter((host) => host.status !== "offline").length;
+  const running = hosts.filter((host) => state(host) === "running");
+  const threads = hosts.filter(working).reduce((sum, host) => sum + host.t3.running, 0);
   const pending = hosts.filter(waiting);
-  const gpus = hosts.flatMap((host) => (host.status === "online" && host.metrics ? host.metrics.gpus || [] : [])).filter((gpu) => gpu.usage_percent !== null && gpu.usage_percent !== undefined);
-  const gpusBusy = gpus.filter((gpu) => gpu.usage_percent >= 10).length;
+  const gpus = hosts.flatMap((host) => (live(host) || {}).gpus || []).filter((gpu) => gpu.usage_percent !== null && gpu.usage_percent !== undefined);
+  const gpusBusy = gpus.filter((gpu) => gpu.usage_percent >= BUSY_GPU && gpu.memory_total_bytes && gpu.memory_used_bytes / gpu.memory_total_bytes * 100 >= BUSY_VRAM).length;
   const tile = (label, value, sub, attention) => h("div", { class: attention ? "tile attention" : "tile" }, h("div", { class: "label" }, label), h("div", { class: "value" }, ...value), h("div", { class: "sub" }, sub));
   $("tiles").replaceChildren(
-    tile("Máquinas en línea", [String(online), h("small", {}, ` / ${hosts.length}`)], `${hosts.length - online} apagadas o sin confirmar`),
-    tile("Trabajando", [String(busy.length), h("small", {}, busy.length === 1 ? " máquina" : " máquinas")], `${threads} ${threads === 1 ? "hilo" : "hilos"} de T3 corriendo`),
+    tile("En línea", [String(online), h("small", {}, ` / ${hosts.length}`)], `${hosts.length - online} apagadas`),
+    tile("Running", [String(running.length), h("small", {}, running.length === 1 ? " máquina" : " máquinas")], `${threads} ${threads === 1 ? "hilo" : "hilos"} de T3 corriendo`),
     tile("Esperando tu respuesta", [String(pending.reduce((sum, host) => sum + host.t3.waiting, 0))], pending.length ? pending.map((host) => host.name).join(", ") : "Nada pendiente", pending.length > 0),
-    tile("GPU en uso", [String(gpusBusy), h("small", {}, ` / ${gpus.length}`)], "con más de 10 % de uso"),
+    tile("GPU entrenando", [String(gpusBusy), h("small", {}, ` / ${gpus.length}`)], `uso ≥ ${BUSY_GPU} % y VRAM ≥ ${BUSY_VRAM} %`),
   );
 }
 
-function bar(label, used, total, valueText, title) {
+function meter(label, used, total, valueText, title) {
   const known = used !== null && used !== undefined && total;
   const fraction = known ? Math.max(0, Math.min(1, used / total)) : 0;
   const fill = h("i");
   fill.style.width = `${(fraction * 100).toFixed(1)}%`;
-  return h("div", { class: "metric" },
-    h("span", { class: "name", title: title || label }, label),
-    h("div", { class: known ? "bar" : "bar unknown", role: "meter", "aria-label": `${label}: ${valueText}`, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": known ? String(Math.round(fraction * 100)) : null }, known ? fill : null),
+  return h("div", { class: "meter", title: title || null },
+    label ? h("span", { class: "m-label" }, label) : null,
+    h("div", { class: known ? "bar" : "bar unknown", role: "meter", "aria-label": `${title || label}: ${valueText}`, "aria-valuemin": "0", "aria-valuemax": "100", "aria-valuenow": known ? String(Math.round(fraction * 100)) : null }, known ? fill : null),
     h("span", { class: "val" }, valueText));
 }
 
-function cpuBlock(metrics) {
+function cpuCell(metrics) {
   const cpu = metrics.cpu || {};
   const cores = cpu.cores || [];
-  const measured = cores.some((core) => core.usage_percent !== null && core.usage_percent !== undefined);
   const total = cpu.usage_percent;
-  if (!measured) {
-    // macOS reports only the total: a single bar instead of an all-unknown heatmap.
-    return bar("CPU", total, 100, total === null || total === undefined ? "sin dato" : pct(total), cpu.name);
+  if (!cores.some((core) => core.usage_percent !== null && core.usage_percent !== undefined)) {
+    // macOS reports only the total: one bar instead of an all-unknown heatmap.
+    return meter(null, total, 100, total === null || total === undefined ? "sin dato" : pct(total), cpu.name ? `CPU · ${cpu.name}` : "CPU");
   }
   const grid = h("div", { class: "heat", role: "img", "aria-label": `CPU ${pct(total)}, ${cores.length} núcleos` });
   for (const core of cores) {
     const value = core.usage_percent;
-    const cell = h("span", { class: value === null || value === undefined ? "cell unknown" : "cell" });
-    if (value !== null && value !== undefined) cell.style.background = heat(value);
-    cell.dataset.tip = `Núcleo ${core.index}${core.logical_ids && core.logical_ids.length > 1 ? ` (hilos ${core.logical_ids.join(", ")})` : ""}: ${value === null || value === undefined ? "sin dato" : pct(value)}`;
+    const known = value !== null && value !== undefined;
+    const cell = h("span", { class: known ? "cell" : "cell unknown" });
+    if (known) cell.style.background = heat(value);
+    cell.dataset.tip = `Núcleo ${core.index}${core.logical_ids && core.logical_ids.length > 1 ? ` (hilos ${core.logical_ids.join(", ")})` : ""}: ${known ? pct(value) : "sin dato"}`;
     grid.append(cell);
   }
-  return h("div", { class: "cpu-line" }, h("span", { class: "name", title: cpu.name || "" }, "CPU"), grid, h("span", { class: "val muted" }, pct(total)));
+  return h("div", { class: "cpu", title: cpu.name || null }, grid, h("span", { class: "val" }, pct(total)));
 }
 
-function gpuBlock(gpu) {
-  if (gpu.memory_kind === "unified") {
-    return h("div", { class: "gpu-name" }, `${gpu.name}: memoria unificada, uso no informado`);
-  }
-  const vramText = gpu.memory_total_bytes ? `${gib(gpu.memory_used_bytes)} / ${gib(gpu.memory_total_bytes)} GiB` : "sin dato";
-  const extra = [gpu.temperature_c !== null && gpu.temperature_c !== undefined ? `${Math.round(gpu.temperature_c)} °C` : null, gpu.power_w !== null && gpu.power_w !== undefined ? `${Math.round(gpu.power_w)} W` : null].filter(Boolean).join(" · ");
-  return h("div", { class: "gpu" },
-    h("div", { class: "gpu-name" }, `GPU ${gpu.index} · ${gpu.name}${extra ? ` · ${extra}` : ""}`),
-    bar("Uso", gpu.usage_percent, 100, pct(gpu.usage_percent)),
-    bar("VRAM", gpu.memory_used_bytes, gpu.memory_total_bytes, vramText));
+function gpuCell(gpus) {
+  if (!gpus.length) return h("span", { class: "none" }, "—");
+  return h("div", { class: "gpus" }, gpus.map((gpu) => {
+    if (gpu.memory_kind === "unified") return h("span", { class: "none", title: gpu.name }, "Integrada · uso no informado");
+    const extra = [gpu.temperature_c !== null && gpu.temperature_c !== undefined ? `${Math.round(gpu.temperature_c)} °C` : null, gpu.power_w !== null && gpu.power_w !== undefined ? `${Math.round(gpu.power_w)} W` : null].filter(Boolean).join(" · ");
+    const title = `GPU ${gpu.index} · ${gpu.name}${extra ? ` · ${extra}` : ""}`;
+    const vram = gpu.memory_total_bytes ? `${gib(gpu.memory_used_bytes)}/${gib(gpu.memory_total_bytes)}` : "—";
+    return h("div", { class: "gpu-line", title },
+      meter(`G${gpu.index}`, gpu.usage_percent, 100, pct(gpu.usage_percent), title),
+      meter(null, gpu.memory_used_bytes, gpu.memory_total_bytes, vram, `VRAM GPU ${gpu.index}`));
+  }));
 }
 
 function threadList(host) {
@@ -234,62 +292,69 @@ function threadList(host) {
       thread.waiting ? h("span", { class: "t-wait" }, " · esperando tu respuesta") : null))));
 }
 
-function card(host) {
-  const metrics = host.metrics;
-  const off = host.status === "offline" || host.hidden;
-  const classes = ["card", off ? "off" : "", waiting(host) ? "waiting" : ""].filter(Boolean).join(" ");
-  const meta = [host.os, host.address].filter(Boolean).join(" · ");
+function activity(host) {
+  const pills = [];
+  const expanded = ui.expanded.has(host.id);
+  const toggle = () => { expanded ? ui.expanded.delete(host.id) : ui.expanded.add(host.id); render(); };
+  if (host.t3 && host.t3.installed && host.status !== "offline") {
+    if (host.t3.error) pills.push(h("span", { class: "pill" }, "Hilos: no disponible"));
+    else if (host.t3.stale) pills.push(h("span", { class: "pill" }, "Hilos: sin datos nuevos"));
+    else {
+      if (host.t3.running > 0) pills.push(h("button", { type: "button", class: "pill working", "aria-expanded": String(expanded), onclick: toggle }, `${host.t3.running} ${host.t3.running === 1 ? "hilo" : "hilos"}`));
+      if (host.t3.waiting > 0) pills.push(h("button", { type: "button", class: "pill waiting", "aria-expanded": String(expanded), onclick: toggle }, `Esperando · ${host.t3.waiting}`));
+      if (!host.t3.running && !host.t3.waiting) pills.push(h("span", { class: "pill" }, "T3 libre"));
+    }
+  }
+  if (!working(host) && !waiting(host) && gpuBusy(host)) pills.push(h("span", { class: "pill working" }, `GPU ${Math.round(gpuLoad(host))} %`));
+  return pills.length ? h("div", { class: "activity" }, pills) : h("span", { class: "none" }, host.status === "offline" ? "" : "—");
+}
+
+function row(host) {
+  const metrics = host.status !== "offline" && !host.hidden ? host.metrics : null;
+  const classes = ["row", `state-${state(host)}`, host.hidden ? "hidden-host" : "", waiting(host) ? "waiting" : ""].filter(Boolean).join(" ");
+  const meta = [host.os, networkName(host), host.address].filter(Boolean).join(" · ");
   const badges = [];
   if (host.is_t3) badges.push(h("span", { class: "badge t3" }, "T3"));
   if (host.hidden) badges.push(h("span", { class: "badge" }, "Oculta"));
 
-  const activity = [];
-  if (host.t3 && host.t3.installed) {
-    const expanded = ui.expanded.has(host.id);
-    const toggle = (event) => { event.preventDefault(); expanded ? ui.expanded.delete(host.id) : ui.expanded.add(host.id); render(); };
-    if (host.t3.error) activity.push(h("span", { class: "pill" }, "Hilos: no disponible"));
-    else if (host.t3.stale) activity.push(h("span", { class: "pill" }, "Hilos: sin datos nuevos"));
-    else {
-      if (host.t3.running > 0) activity.push(h("button", { class: "pill working", "aria-expanded": String(expanded), onclick: toggle }, `Trabajando · ${host.t3.running} ${host.t3.running === 1 ? "hilo" : "hilos"}`));
-      if (host.t3.waiting > 0) activity.push(h("button", { class: "pill waiting", "aria-expanded": String(expanded), onclick: toggle }, `Esperando tu respuesta · ${host.t3.waiting}`));
-      if (!host.t3.running && !host.t3.waiting) activity.push(h("span", { class: "pill" }, "T3 libre"));
-    }
-  }
-
-  const body = [];
-  if (metrics && !off) {
-    body.push(cpuBlock(metrics));
+  const cells = [
+    h("div", { class: "who" },
+      h("span", { class: `dot ${host.status}`, title: STATUS[host.status] || host.status, "aria-label": STATUS[host.status] || host.status }),
+      h("div", { class: "who-text" },
+        h("div", { class: "name-line" }, h("strong", { title: host.name }, host.name), badges),
+        h("div", { class: "meta", title: meta }, meta))),
+    activity(host),
+  ];
+  if (metrics) {
     const memory = metrics.memory || {};
-    body.push(bar(memory.kind === "unified" ? "Memoria" : "RAM", memory.used_bytes, memory.total_bytes, memory.total_bytes ? `${gib(memory.used_bytes)} / ${gib(memory.total_bytes)} GiB` : "sin dato"));
-    for (const gpu of metrics.gpus || []) body.push(gpuBlock(gpu));
+    cells.push(
+      cpuCell(metrics),
+      meter(null, memory.used_bytes, memory.total_bytes, memory.total_bytes ? `${gib(memory.used_bytes)}/${gib(memory.total_bytes)} GiB` : "sin dato", memory.kind === "unified" ? "Memoria unificada" : "RAM"),
+      gpuCell(metrics.gpus || []));
+  } else {
+    const error = host.metrics_error && host.status !== "offline" && host.collector !== "none" && !host.hidden;
+    cells.push(h("div", { class: error ? "note error" : "note", title: error ? reason(host.metrics_error) : null }, error ? reason(host.metrics_error) : noteText(host)));
   }
-
-  const note = host.metrics_error && !off && host.collector !== "none"
-    ? h("span", { class: "note error", title: reason(host.metrics_error) }, reason(host.metrics_error))
-    : h("span", { class: "note" }, noteText(host));
 
   const actions = [];
   if (host.is_t3 && host.status !== "offline") {
-    actions.push(h("button", { type: "button", disabled: ui.busy.has(host.id), onclick: () => pair(host, "link") }, "Copiar link T3"));
-    actions.push(h("button", { type: "button", disabled: ui.busy.has(host.id), onclick: () => pair(host, "qr") }, "QR"));
+    actions.push(h("button", { type: "button", disabled: ui.busy.has(host.id), title: "Copiar un link de vinculación de T3 (vence en 1 h)", onclick: () => pair(host, "link") }, "Link T3"));
+    actions.push(h("button", { type: "button", disabled: ui.busy.has(host.id), title: "Mostrar el QR de vinculación de T3", onclick: () => pair(host, "qr") }, "QR"));
   }
   actions.push(h("button", { type: "button", class: "quiet", title: host.hidden ? "Volver a mostrarla en todas las apps" : "Ocultarla en todas las apps", onclick: () => setHidden(host, !host.hidden) }, host.hidden ? "Mostrar" : "Ocultar"));
+  cells.push(h("div", { class: "actions" }, actions));
 
-  return h("article", { class: classes, "aria-label": host.name },
-    h("div", { class: "card-head" },
-      h("div", { class: "card-title" }, h("h3", { title: host.name }, host.name), h("div", { class: "meta", title: meta }, meta)),
-      h("div", { class: "badges" }, h("span", { class: `status ${host.status}` }, STATUS[host.status] || host.status), badges)),
-    activity.length ? h("div", { class: "activity" }, activity) : null,
-    ui.expanded.has(host.id) && host.t3 ? threadList(host) : null,
-    body,
-    h("div", { class: "foot" }, note, h("div", { class: "actions" }, actions)));
+  const expanded = ui.expanded.has(host.id) && host.t3 && host.status !== "offline";
+  return h("div", { class: classes, role: "listitem", "aria-label": host.name },
+    h("div", { class: metrics ? "line" : "line no-metrics" }, cells),
+    expanded ? h("div", { class: "detail" }, threadList(host)) : null);
 }
 
 function noteText(host) {
   if (host.hidden) return "Oculta en todas las apps";
   if (host.status === "offline") return host.last_seen ? `Vista por última vez ${ago(host.last_seen)}` : "Apagada";
   if (host.collector === "none") return host.os ? `Sin métricas (${host.os})` : "Sin métricas";
-  if (host.metrics) return `${host.metrics.stale ? "Última medición" : "Medido"} ${ago(host.metrics.collected_at)}`;
+  if (host.metrics) return `Última medición ${ago(host.metrics.collected_at)}`;
   return "Sin mediciones todavía";
 }
 
@@ -409,15 +474,24 @@ async function identity() {
 }
 
 document.addEventListener("DOMContentLoaded", () => {
+  const pressFilter = () => { for (const button of document.querySelectorAll("[data-filter]")) button.setAttribute("aria-pressed", String(button.dataset.filter === ui.filter)); };
+  $("group-by").value = ui.group;
+  $("sort-by").value = ui.sort;
+  $("show-hidden").checked = ui.showHidden;
+  pressFilter();
   $("search").addEventListener("input", (event) => { ui.search = event.target.value.trim().toLowerCase(); render(); });
-  $("show-hidden").addEventListener("change", (event) => { ui.showHidden = event.target.checked; render(); });
+  $("show-hidden").addEventListener("change", (event) => { ui.showHidden = event.target.checked; savePrefs(); render(); });
+  $("group-by").addEventListener("change", (event) => { ui.group = event.target.value; savePrefs(); render(); });
+  $("sort-by").addEventListener("change", (event) => { ui.sort = event.target.value; savePrefs(); render(); });
   for (const button of document.querySelectorAll("[data-filter]")) {
-    button.addEventListener("click", () => {
-      ui.filter = button.dataset.filter;
-      for (const other of document.querySelectorAll("[data-filter]")) other.setAttribute("aria-pressed", String(other === button));
-      render();
-    });
+    button.addEventListener("click", () => { ui.filter = button.dataset.filter; pressFilter(); savePrefs(); render(); });
   }
+  // "/" jumps to the search box, Esc clears it.
+  document.addEventListener("keydown", (event) => {
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (event.key === "/" && !typing) { event.preventDefault(); $("search").focus(); }
+    if (event.key === "Escape" && document.activeElement === $("search")) { $("search").value = ""; ui.search = ""; render(); }
+  });
   document.addEventListener("pointerover", tooltip);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refresh(); else clearTimeout(timer); });
   identity();
