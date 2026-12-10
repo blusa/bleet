@@ -104,8 +104,10 @@ struct HostDetailView: View {
                 .frame(maxWidth: .infinity)
             }
             .scrollPosition(id: $upperSection)
-            .onChange(of: upperSection) { _, section in
-                if let section { scrolledSection = section }
+            .onChange(of: upperSection) { old, section in
+                if let section, !(old == "memory" && section == "cpu" && scrolledSection != "memory") {
+                    scrolledSection = section
+                }
             }
             .refreshable { await store.refresh() }
             .frame(maxHeight: .infinity)
