@@ -210,17 +210,15 @@ struct Pairing: Decodable, Identifiable {
         UserDefaults(suiteName: SnapshotCache.group)?.set(false, forKey: "snapshotIsDemo")
         SnapshotCache.clear(); WidgetCenter.shared.reloadAllTimelines()
     }
-    func pair(hostID: String? = nil) async {
-        let targetID = hostID ?? host?.id
-        let checkSelection = hostID == nil
-        guard foregroundActive, !demo, !pairingBusy, let targetID else { return }
-        let version = generation, origin = server
-        let request = Task { try await client.pair(server: origin, host: targetID) }
-        pairingRequest = request; pairingBusy = true; pairingHostID = targetID
+    func pair(hostID: String) async {
+        guard foregroundActive, !demo, !pairingBusy else { return }
+        let version = generation, origin = server, originPath = navigationPath
+        let request = Task { try await client.pair(server: origin, host: hostID) }
+        pairingRequest = request; pairingBusy = true; pairingHostID = hostID
         defer { if version == generation { pairingBusy = false; pairingHostID = nil; pairingRequest = nil } }
         do {
             let response = try await request.value
-            guard version == generation, origin == server, foregroundActive, !demo, !Task.isCancelled, (!checkSelection || self.host?.id == targetID) else { return }
+            guard version == generation, origin == server, foregroundActive, !demo, !Task.isCancelled, navigationPath == originPath else { return }
             pairing = response
         } catch {
             guard version == generation, origin == server, foregroundActive, !Task.isCancelled else { return }

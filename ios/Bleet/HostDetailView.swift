@@ -12,6 +12,11 @@ struct HostDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 if let host {
+                    if store.demo {
+                        notice("DEMO · Example hardware and readings", symbol: "square.grid.2x2", tint: BleetStyle.mint)
+                    } else if let collectedAt = store.snapshot?.collectedAt, Snapshot.isStale(collectedAt) {
+                        notice("Saved snapshot · last updated \(MetricFormat.relativeTime(collectedAt) ?? "earlier")", symbol: "clock")
+                    }
                     header(host)
                     if let error = store.error {
                         notice(error, symbol: "wifi.exclamationmark")
@@ -30,6 +35,8 @@ struct HostDetailView: View {
                         memorySection(metrics)
                         if let gpus = metrics.gpus, !gpus.isEmpty {
                             gpuSection(gpus)
+                        } else if let gpuError = metrics.gpuError, !gpuError.isEmpty {
+                            notice("GPU metrics unavailable: \(gpuError)", symbol: "exclamationmark.triangle")
                         }
                     }
                     Button {
@@ -113,15 +120,15 @@ struct HostDetailView: View {
         online.map { $0 ? "reachable" : "unreachable" } ?? "unknown"
     }
 
-    private func notice(_ text: String, symbol: String) -> some View {
+    private func notice(_ text: String, symbol: String, tint: Color = BleetStyle.warning) -> some View {
         Label(text, systemImage: symbol)
             .font(.caption)
-            .foregroundStyle(BleetStyle.warning)
+            .foregroundStyle(tint)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
             .background(BleetStyle.panel, in: RoundedRectangle(cornerRadius: 11))
             .overlay(alignment: .leading) {
-                RoundedRectangle(cornerRadius: 2).fill(BleetStyle.warning).frame(width: 3).padding(.vertical, 2)
+                RoundedRectangle(cornerRadius: 2).fill(tint).frame(width: 3).padding(.vertical, 2)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 11).strokeBorder(BleetStyle.hairline, lineWidth: 1)
@@ -129,35 +136,36 @@ struct HostDetailView: View {
     }
 
     private func actions(_ host: Host) -> some View {
-        let offline = host.status == "offline"
-        let disabled = store.demo || offline
+        let canConnect = !store.demo && host.canConnectTerminal
         return VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Button {
-                    store.openTerminal(host, mode: "monitor")
-                } label: {
-                    Label("Monitor", systemImage: "waveform.path.ecg")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
-                }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(.black)
-                .disabled(disabled)
+            if host.canConnectTerminal {
+                HStack(spacing: 10) {
+                    Button {
+                        store.openTerminal(host, mode: "monitor")
+                    } label: {
+                        Label("Monitor", systemImage: "waveform.path.ecg")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .foregroundStyle(.black)
+                    .disabled(!canConnect)
 
-                Button {
-                    store.openTerminal(host, mode: "shell")
-                } label: {
-                    Label("Terminal", systemImage: "terminal")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 6)
+                    Button {
+                        store.openTerminal(host, mode: "shell")
+                    } label: {
+                        Label("Terminal", systemImage: "terminal")
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 6)
+                    }
+                    .buttonStyle(.bordered)
+                    .disabled(!canConnect)
                 }
-                .buttonStyle(.bordered)
-                .disabled(disabled)
             }
 
-            if host.isT3Capable || host.t3Url != nil {
+            if host.canPairT3 || host.t3Url != nil {
                 HStack(spacing: 10) {
-                    if host.isT3Capable {
+                    if host.canPairT3 {
                         Button {
                             Task { await store.pair(hostID: host.id) }
                         } label: {
@@ -169,7 +177,7 @@ struct HostDetailView: View {
                             .padding(.vertical, 5)
                         }
                         .buttonStyle(.bordered)
-                        .disabled(disabled || store.pairingBusy)
+                        .disabled(!canConnect || store.pairingBusy)
                     }
                     if let string = host.t3Url, let url = URL(string: string), url.scheme == "https" {
                         Link(destination: url) {

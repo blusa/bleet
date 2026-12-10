@@ -145,5 +145,16 @@ final class ModelsTests: XCTestCase {
         XCTAssertEqual(summary.runningHosts, 1)
         XCTAssertEqual(summary.trainingGPUs, 1)
         XCTAssertEqual(summary.measuredGPUs, 2)
+
+        // Eligibility mirrors bleetd Gateway.resolve: disabled and collector=none hosts are excluded.
+        let phone = Host(id: "ts:iphone", name: "iPhone", collector: "none", status: "online", isT3: true)
+        let disabled = Host(id: "ts:old", name: "Old", collector: "ssh", enabled: false, status: "online", isT3: true)
+        XCTAssertFalse(phone.canConnectTerminal)
+        XCTAssertFalse(phone.canPairT3)
+        XCTAssertFalse(disabled.canConnectTerminal)
+        XCTAssertFalse(disabled.canPairT3)
+        XCTAssertTrue(desktopGPU.canConnectTerminal)
+        XCTAssertTrue(desktopGPU.canPairT3)
+        XCTAssertFalse(desktopGPU.hasActiveT3Threads)
     }
 }

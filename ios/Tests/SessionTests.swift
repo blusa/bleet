@@ -64,7 +64,7 @@ private final class DelayedGateway: URLProtocol, @unchecked Sendable {
         let (store, started) = try await store(holding: "/v1/t3/pair")
         defer { store.active(false); store.disconnect(); store.client.session.invalidateAndCancel() }
         store.active(true)
-        let request = Task { await store.pair() }
+        let request = Task { await store.pair(hostID: "ts:brak") }
         await fulfillment(of: [started], timeout: 5)
         store.active(false); store.active(true)
         DelayedGateway.respond(pairing)
@@ -77,9 +77,23 @@ private final class DelayedGateway: URLProtocol, @unchecked Sendable {
         let (store, started) = try await store(holding: "/v1/t3/pair")
         defer { store.active(false); store.disconnect(); store.client.session.invalidateAndCancel() }
         store.active(true)
-        let request = Task { await store.pair() }
+        let request = Task { await store.pair(hostID: "ts:brak") }
         await fulfillment(of: [started], timeout: 5)
         store.disconnect()
+        DelayedGateway.respond(pairing)
+        await request.value
+        XCTAssertNil(store.pairing)
+        XCTAssertFalse(store.pairingBusy)
+        XCTAssertNil(store.error)
+    }
+    func testLatePairingCannotAppearAfterNavigatingToAnotherHost() async throws {
+        let (store, started) = try await store(holding: "/v1/t3/pair")
+        defer { store.active(false); store.disconnect(); store.client.session.invalidateAndCancel() }
+        store.active(true)
+        store.navigationPath = ["ts:brak"]
+        let request = Task { await store.pair(hostID: "ts:brak") }
+        await fulfillment(of: [started], timeout: 5)
+        store.navigationPath = ["ts:buster"]
         DelayedGateway.respond(pairing)
         await request.value
         XCTAssertNil(store.pairing)

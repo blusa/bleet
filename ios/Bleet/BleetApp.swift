@@ -31,7 +31,7 @@ struct RootView: View {
         }
         .background(BleetStyle.background)
         .sheet(isPresented: $store.settingsPresented) { ConnectionView(store: store) }
-        .sheet(item: $store.pairing) { pairing in PairingView(pairing: pairing) }
+        .sheet(item: $store.pairing) { pairing in PairingView(pairing: pairing, hostName: store.snapshot?.host(id: pairing.hostId)?.name) }
         .fullScreenCover(item: $store.terminalHost) { host in TerminalScreen(store: store, host: host, mode: store.terminalMode) }
     }
 }

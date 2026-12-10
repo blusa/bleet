@@ -127,6 +127,7 @@ public struct Host: Codable, Identifiable, Sendable {
     public var network: String?
     public var os: String?
     public var collector: String?
+    public var enabled: Bool?
     public var hidden: Bool?
     public var magicDns: String?
     public var status: String?
@@ -148,6 +149,7 @@ public struct Host: Codable, Identifiable, Sendable {
         network: String? = nil,
         os: String? = nil,
         collector: String? = nil,
+        enabled: Bool? = nil,
         hidden: Bool? = nil,
         magicDns: String? = nil,
         status: String? = nil,
@@ -168,6 +170,7 @@ public struct Host: Codable, Identifiable, Sendable {
         self.network = network
         self.os = os
         self.collector = collector
+        self.enabled = enabled
         self.hidden = hidden
         self.magicDns = magicDns
         self.status = status
@@ -194,14 +197,17 @@ public struct Host: Codable, Identifiable, Sendable {
     }
     public var isOnlineOrDegraded: Bool { status == "online" || status == "degraded" }
     public var isT3Capable: Bool { isT3 == true || capabilities?.contains("t3") == true }
+    public var canConnectTerminal: Bool { status != "offline" && enabled != false && collector != "none" }
+    public var canPairT3: Bool { canConnectTerminal && isT3Capable }
     public var isWorkingT3: Bool {
-        guard status != "offline", let t3, t3.stale != true else { return false }
+        guard status != "offline", let t3, t3.stale != true, t3.error == nil else { return false }
         return (t3.running ?? 0) > 0
     }
     public var isWaitingT3: Bool {
-        guard status != "offline", let t3, t3.stale != true else { return false }
+        guard status != "offline", let t3, t3.stale != true, t3.error == nil else { return false }
         return (t3.waiting ?? 0) > 0
     }
+    public var hasActiveT3Threads: Bool { isWorkingT3 || isWaitingT3 }
     public var trainingGPUs: [GPU] { (liveMetrics?.gpus ?? []).filter(\.isTraining) }
     public var hasDedicatedGPU: Bool { (metrics?.gpus ?? []).contains(where: \.isDedicated) }
 

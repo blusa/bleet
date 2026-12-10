@@ -49,12 +49,14 @@ struct PrivacyView: View {
 }
 struct PairingView: View {
     let pairing: Pairing
+    var hostName: String? = nil
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
             ScrollView {
                 VStack(spacing: 24) {
                     Text("Pair T3 Code").font(.largeTitle.weight(.medium))
+                    Text(hostName ?? pairing.hostId).font(.headline).foregroundStyle(BleetStyle.mint)
                     Text("Scan this temporary code with your T3 client, or open the pairing page.").multilineTextAlignment(.center).foregroundStyle(.secondary)
                     if let base64 = pairing.qrPngBase64, let data = Data(base64Encoded: base64), let image = UIImage(data: data) { Image(uiImage: image).interpolation(.none).resizable().scaledToFit().frame(maxWidth: 280).padding(16).background(.white, in: RoundedRectangle(cornerRadius: 16)).accessibilityLabel("Temporary T3 pairing QR code") }
                     if let string = pairing.pairingUrl, let url = URL(string: string), url.scheme == "https" { Link("Open temporary pairing page", destination: url).buttonStyle(.borderedProminent).foregroundStyle(.black) }
@@ -72,7 +74,7 @@ struct HardwareView: View {
     var body: some View {
         NavigationStack {
             List {
-                Section("Host") { LabeledContent("Name", value: host?.name ?? "Unknown"); LabeledContent("Address", value: host?.address ?? "Unknown"); LabeledContent("Stable ID", value: host?.id ?? "Unknown") }
+                Section("Host") { LabeledContent("Name", value: host?.name ?? "Unknown"); LabeledContent("Address", value: host?.address ?? "Unknown"); LabeledContent("Stable ID", value: host?.id ?? "Unknown"); if let date = Snapshot.date(host?.metrics?.collectedAt) { LabeledContent("Measured", value: date.formatted(date: .abbreviated, time: .standard)) } }
                 if let cpu = host?.metrics?.cpu {
                     Section("Processor") { LabeledContent("Model", value: cpu.name ?? "Unknown"); LabeledContent("Physical cores", value: cpu.physicalCores.map(String.init) ?? "Unknown"); LabeledContent("Logical CPUs", value: cpu.logicalCores.map(String.init) ?? "Unknown"); LabeledContent("Load", value: cpu.usagePercent.map { "\($0)%" } ?? "Unknown") }
                 }

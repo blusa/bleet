@@ -1,12 +1,27 @@
 import SwiftUI
 
+private enum FleetLayout {
+    static let machineMinWidth: CGFloat = 180
+    static let activityWidth: CGFloat = 130
+    static let cpuWidth: CGFloat = 150
+    static let ramWidth: CGFloat = 130
+    static let gpuWidth: CGFloat = 210
+    static let chevronWidth: CGFloat = 14
+    static let columnSpacing: CGFloat = 14
+    static let rowPadding: CGFloat = 13
+    static let pagePadding: CGFloat = 24
+    static let wideBreakpoint: CGFloat =
+        machineMinWidth + activityWidth + cpuWidth + ramWidth + gpuWidth + chevronWidth
+        + columnSpacing * 5 + rowPadding * 2 + pagePadding * 2 + 22 // 980pt
+}
+
 struct FleetListView: View {
     @Bindable var store: AppStore
     @State private var hardwareHost: Host?
 
     var body: some View {
         GeometryReader { geometry in
-            let wide = geometry.size.width >= 820
+            let wide = geometry.size.width >= FleetLayout.wideBreakpoint
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 14) {
                     metaHeader
@@ -19,10 +34,7 @@ struct FleetListView: View {
                     if !store.demo, let collectedAt = store.snapshot?.collectedAt, Snapshot.isStale(collectedAt) {
                         banner("Saved snapshot · last updated \(MetricFormat.relativeTime(collectedAt) ?? "earlier")", symbol: "clock", tint: BleetStyle.warning)
                     }
-                    ForEach((store.snapshot?.sources ?? []).filter { ($0.message ?? "").isEmpty == false }) { source in
-                        let suffix = source.status == "stale" ? " (showing last known list)" : ""
-                        banner("\(source.displayName): \(source.message ?? "")\(suffix)", symbol: "exclamationmark.triangle", tint: BleetStyle.warning)
-                    }
+                    sourceNotices
 
                     if store.snapshot != nil {
                         SummaryTiles(summary: store.summary, wide: geometry.size.width >= 600)
@@ -37,7 +49,7 @@ struct FleetListView: View {
                         .padding(.top, 40)
                     }
                 }
-                .padding(.horizontal, wide ? 24 : 16)
+                .padding(.horizontal, wide ? FleetLayout.pagePadding : 16)
                 .padding(.top, 8)
                 .padding(.bottom, 32)
                 .frame(maxWidth: 1400, alignment: .leading)
@@ -56,6 +68,21 @@ struct FleetListView: View {
         }
         .searchable(text: $store.search, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "Search machines")
         .sheet(item: $hardwareHost) { host in HardwareView(host: host) }
+    }
+
+    @ViewBuilder
+    private var sourceNotices: some View {
+        if let sources = store.snapshot?.sources {
+            ForEach(sources.filter { ($0.message ?? "").isEmpty == false }) { source in
+                let suffix = source.status == "stale" ? " (showing last known list)" : ""
+                banner("\(source.displayName): \(source.message ?? "")\(suffix)", symbol: "exclamationmark.triangle", tint: BleetStyle.warning)
+            }
+        } else if let errors = store.snapshot?.errors, !errors.isEmpty {
+            ForEach(Array(errors.enumerated()), id: \.offset) { _, item in
+                let label = item.source.map { "\($0.capitalized): \(item.message ?? "source unavailable")" } ?? (item.message ?? "A source is unavailable")
+                banner(label, symbol: "exclamationmark.triangle", tint: BleetStyle.warning)
+            }
+        }
     }
 
     private var metaHeader: some View {
@@ -110,18 +137,18 @@ struct FleetListView: View {
     }
 
     private var wideColumnHeaders: some View {
-        HStack(spacing: 14) {
-            Text("MACHINE").frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
-            Text("ACTIVITY").frame(width: 130, alignment: .leading)
-            Text("CPU").frame(width: 150, alignment: .leading)
-            Text("RAM").frame(width: 130, alignment: .leading)
-            Text("GPU · VRAM").frame(width: 210, alignment: .leading)
-            Spacer().frame(width: 14)
+        HStack(spacing: FleetLayout.columnSpacing) {
+            Text("MACHINE").frame(minWidth: FleetLayout.machineMinWidth, maxWidth: .infinity, alignment: .leading)
+            Text("ACTIVITY").frame(width: FleetLayout.activityWidth, alignment: .leading)
+            Text("CPU").frame(width: FleetLayout.cpuWidth, alignment: .leading)
+            Text("RAM").frame(width: FleetLayout.ramWidth, alignment: .leading)
+            Text("GPU · VRAM").frame(width: FleetLayout.gpuWidth, alignment: .leading)
+            Spacer().frame(width: FleetLayout.chevronWidth)
         }
         .font(.system(size: 10.5, weight: .semibold))
         .tracking(0.5)
         .foregroundStyle(.tertiary)
-        .padding(.horizontal, 14)
+        .padding(.horizontal, FleetLayout.rowPadding)
         .padding(.top, 4)
     }
 
@@ -415,12 +442,12 @@ private struct FleetHostRow: View {
                     compactRow
                 }
             }
-            .padding(.horizontal, 13)
+            .padding(.horizontal, FleetLayout.rowPadding)
             .padding(.vertical, isOff ? 9 : 11)
             .contentShape(Rectangle())
             .onTapGesture(perform: onSelect)
 
-            if expanded, let t3 = host.t3, host.status != "offline" {
+            if expanded, host.hasActiveT3Threads, let t3 = host.t3 {
                 InlineThreadsList(threads: t3.threads ?? [])
                     .padding(.leading, 32)
                     .padding(.trailing, 13)
@@ -437,10 +464,10 @@ private struct FleetHostRow: View {
         }
         .contextMenu {
             Button("Details", systemImage: "info.circle", action: onSelect)
-            if !demo && host.status != "offline" {
+            if !demo && host.canConnectTerminal {
                 Button("Monitor (btop)", systemImage: "waveform.path.ecg", action: onMonitor)
                 Button("Terminal (SSH)", systemImage: "terminal", action: onShell)
-                if host.isT3Capable {
+                if host.canPairT3 {
                     Button(pairingBusy ? "Pairing…" : "Pair T3 Code", systemImage: "qrcode", action: onPair)
                         .disabled(pairingBusy)
                 }
@@ -512,7 +539,7 @@ private struct FleetHostRow: View {
     // MARK: - Wide iPad layout (aligned table columns matching web PR #11)
 
     private var wideRow: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: FleetLayout.columnSpacing) {
             HStack(spacing: 10) {
                 StatusDot(status: host.status)
                 VStack(alignment: .leading, spacing: 1.5) {
@@ -531,7 +558,7 @@ private struct FleetHostRow: View {
                         .lineLimit(1)
                 }
             }
-            .frame(minWidth: 180, maxWidth: .infinity, alignment: .leading)
+            .frame(minWidth: FleetLayout.machineMinWidth, maxWidth: .infinity, alignment: .leading)
 
             Group {
                 if hasActivity {
@@ -540,28 +567,28 @@ private struct FleetHostRow: View {
                     Text(isOff ? "" : "—").font(.caption).foregroundStyle(.tertiary)
                 }
             }
-            .frame(width: 130, alignment: .leading)
+            .frame(width: FleetLayout.activityWidth, alignment: .leading)
 
             if let metrics {
                 CompactCPUStrip(cpu: metrics.cpu, showLabel: false)
-                    .frame(width: 150, alignment: .leading)
+                    .frame(width: FleetLayout.cpuWidth, alignment: .leading)
                 CompactMeterBar(
                     label: nil,
                     fraction: MetricFormat.fraction(used: metrics.memory?.usedBytes, total: metrics.memory?.totalBytes),
                     valueText: MetricFormat.memoryRatio(used: metrics.memory?.usedBytes, total: metrics.memory?.totalBytes)
                 )
-                .frame(width: 130, alignment: .leading)
+                .frame(width: FleetLayout.ramWidth, alignment: .leading)
                 wideGPULines(metrics.gpus ?? [])
-                    .frame(width: 210, alignment: .leading)
+                    .frame(width: FleetLayout.gpuWidth, alignment: .leading)
             } else {
                 statusNoteView
-                    .frame(width: 150 + 130 + 210 + 28, alignment: .leading)
+                    .frame(width: FleetLayout.cpuWidth + FleetLayout.ramWidth + FleetLayout.gpuWidth + FleetLayout.columnSpacing * 2, alignment: .leading)
             }
 
             Image(systemName: "chevron.right")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.quaternary)
-                .frame(width: 14)
+                .frame(width: FleetLayout.chevronWidth)
         }
     }
 

@@ -58,7 +58,6 @@ struct CompactMeterBar: View {
     var label: String? = nil
     let fraction: Double?
     let valueText: String
-    var valueWidth: CGFloat? = nil
 
     var body: some View {
         HStack(spacing: 6) {
@@ -91,7 +90,6 @@ struct CompactMeterBar: View {
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .frame(minWidth: valueWidth, alignment: .trailing)
         }
         .accessibilityElement(children: .combine)
     }
@@ -155,7 +153,6 @@ struct CompactCPUStrip: View {
 struct CPUHeatmap: View {
     let cores: [Core]
     var selected: String? = nil
-    var showValues = true
     var select: ((String) -> Void)? = nil
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: cores.count > 24 ? 8 : 4), spacing: 5) {
@@ -169,7 +166,7 @@ struct CPUHeatmap: View {
                             }
                         }
                         .overlay { if selected == core.id { RoundedRectangle(cornerRadius: 5).stroke(.white, lineWidth: 2) } }
-                        .overlay { if showValues { Text(core.usagePercent.map { String(format: "%.0f", $0) } ?? "—").font(.system(.caption2, design: .monospaced)).foregroundStyle((core.usagePercent ?? 0) >= 55 ? .black : .white) } }
+                        .overlay { Text(core.usagePercent.map { String(format: "%.0f", $0) } ?? "—").font(.system(.caption2, design: .monospaced)).foregroundStyle((core.usagePercent ?? 0) >= 55 ? .black : .white) }
                         .aspectRatio(1.1, contentMode: .fit)
                 }
                 .buttonStyle(.plain)
