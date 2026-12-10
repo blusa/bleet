@@ -95,30 +95,63 @@ struct Pairing: Decodable, Identifiable {
     var demo = false
     var snapshot: Snapshot?
     var selection = Selection()
+    var filter: FleetFilter {
+        didSet { UserDefaults.standard.set(filter.rawValue, forKey: "fleet.filter") }
+    }
+    var grouping: FleetGrouping {
+        didSet { UserDefaults.standard.set(grouping.rawValue, forKey: "fleet.grouping") }
+    }
+    var sort: FleetSort {
+        didSet { UserDefaults.standard.set(sort.rawValue, forKey: "fleet.sort") }
+    }
+    var search = ""
+    var expandedThreads: Set<String> = []
+    var navigationPath: [String] = []
     var error: String?
     var refreshing = false
     var settingsPresented = false
     var enrollmentCode = ""
-    var desk = false
     var terminalHost: Host?
     var terminalMode = "monitor"
     var pairing: Pairing?
     var pairingBusy = false
+    var pairingHostID: String?
     let client: APIClient
     private var polling: Task<Void, Never>?
     private var pairingRequest: Task<Pairing, Error>?
     private var generation = 0
     private var foregroundActive = false
+
     var host: Host? { snapshot?.hosts.first { $0.id == selection.hostID } }
     var gpu: GPU? { host?.gpu(id: selection.gpuID) }
     var authenticated: Bool { DeviceCredential.read(server: server) != nil }
+    var summary: FleetSummary { FleetQuery.summary(hosts: snapshot?.hosts ?? []) }
+    var sections: [FleetSection] {
+        FleetQuery.sections(hosts: snapshot?.hosts ?? [], search: search, filter: filter, grouping: grouping, sort: sort)
+    }
+
     init(client: APIClient = APIClient()) {
         self.client = client
+        filter = FleetFilter(rawValue: UserDefaults.standard.string(forKey: "fleet.filter") ?? "") ?? .all
+        grouping = FleetGrouping(rawValue: UserDefaults.standard.string(forKey: "fleet.grouping") ?? "") ?? .state
+        sort = FleetSort(rawValue: UserDefaults.standard.string(forKey: "fleet.sort") ?? "") ?? .name
         snapshot = SnapshotCache.read()
         demo = UserDefaults(suiteName: SnapshotCache.group)?.bool(forKey: "snapshotIsDemo") ?? false
         if let snapshot { selection.reconcile(snapshot) }
     }
     func select(_ host: Host) { selection.hostID = host.id; selection.gpuID = host.metrics?.gpus?.first?.id; selection.coreID = nil }
+    func open(_ host: Host) {
+        select(host)
+        navigationPath = [host.id]
+    }
+    func openTerminal(_ host: Host, mode: String) {
+        terminalMode = mode
+        terminalHost = host
+    }
+    func toggleThreads(for hostID: String) {
+        if expandedThreads.contains(hostID) { expandedThreads.remove(hostID) }
+        else { expandedThreads.insert(hostID) }
+    }
     func active(_ active: Bool) {
         foregroundActive = active
         polling?.cancel(); polling = nil
@@ -152,7 +185,7 @@ struct Pairing: Decodable, Identifiable {
     func exploreDemo() {
         guard let url = Bundle.main.url(forResource: "snapshot.example", withExtension: "json"), let data = try? Data(contentsOf: url), let snapshot = try? Snapshot.decode(data) else { return }
         invalidateRequests()
-        demo = true; self.snapshot = snapshot; selection.reconcile(snapshot); error = nil
+        demo = true; self.snapshot = snapshot; selection.reconcile(snapshot); error = nil; navigationPath = []
         try? SnapshotCache.write(data)
         UserDefaults(suiteName: SnapshotCache.group)?.set(true, forKey: "snapshotIsDemo")
         WidgetCenter.shared.reloadAllTimelines(); settingsPresented = false
@@ -167,24 +200,27 @@ struct Pairing: Decodable, Identifiable {
         guard version == generation, origin == server, foregroundActive, !Task.isCancelled else { throw CancellationError() }
         try DeviceCredential.save(token, server: normalized)
         server = normalized; UserDefaults.standard.set(server, forKey: "server")
-        demo = false; snapshot = nil; error = nil; settingsPresented = false
+        demo = false; snapshot = nil; error = nil; navigationPath = []; settingsPresented = false
         await refresh()
     }
     func disconnect() {
         invalidateRequests()
-        DeviceCredential.delete(server: server); demo = false; snapshot = nil; selection = Selection(); terminalHost = nil; pairing = nil
+        DeviceCredential.delete(server: server); demo = false; snapshot = nil; selection = Selection()
+        navigationPath = []; expandedThreads = []; terminalHost = nil; pairing = nil
         UserDefaults(suiteName: SnapshotCache.group)?.set(false, forKey: "snapshotIsDemo")
         SnapshotCache.clear(); WidgetCenter.shared.reloadAllTimelines()
     }
-    func pair() async {
-        guard foregroundActive, !demo, !pairingBusy, let host else { return }
+    func pair(hostID: String? = nil) async {
+        let targetID = hostID ?? host?.id
+        let checkSelection = hostID == nil
+        guard foregroundActive, !demo, !pairingBusy, let targetID else { return }
         let version = generation, origin = server
-        let request = Task { try await client.pair(server: origin, host: host.id) }
-        pairingRequest = request; pairingBusy = true
-        defer { if version == generation { pairingBusy = false; pairingRequest = nil } }
+        let request = Task { try await client.pair(server: origin, host: targetID) }
+        pairingRequest = request; pairingBusy = true; pairingHostID = targetID
+        defer { if version == generation { pairingBusy = false; pairingHostID = nil; pairingRequest = nil } }
         do {
             let response = try await request.value
-            guard version == generation, origin == server, foregroundActive, !demo, self.host?.id == host.id, !Task.isCancelled else { return }
+            guard version == generation, origin == server, foregroundActive, !demo, !Task.isCancelled, (!checkSelection || self.host?.id == targetID) else { return }
             pairing = response
         } catch {
             guard version == generation, origin == server, foregroundActive, !Task.isCancelled else { return }
@@ -194,7 +230,7 @@ struct Pairing: Decodable, Identifiable {
     private func invalidateRequests() {
         generation += 1
         pairingRequest?.cancel(); pairingRequest = nil
-        pairing = nil; pairingBusy = false; refreshing = false; terminalHost = nil
+        pairing = nil; pairingBusy = false; pairingHostID = nil; refreshing = false; terminalHost = nil
     }
     func deepLink(_ url: URL) {
         guard url.scheme == "bleet" else { return }
@@ -205,7 +241,10 @@ struct Pairing: Decodable, Identifiable {
             if let fragment = components?.fragment, let secret = URLComponents(string: "?" + fragment)?.queryItems?.first(where: { $0.name == "code" })?.value { enrollmentCode = secret }
             settingsPresented = true; return
         }
-        if let host = query.first(where: { $0.name == "host" })?.value { selection.hostID = host }
+        if let host = query.first(where: { $0.name == "host" })?.value {
+            selection.hostID = host
+            navigationPath = [host]
+        }
         if let gpu = query.first(where: { $0.name == "gpu" })?.value { selection.gpuID = gpu }
         if let core = query.first(where: { $0.name == "core" })?.value { selection.coreID = core }
     }

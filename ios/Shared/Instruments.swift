@@ -2,20 +2,156 @@
 import SwiftUI
 
 enum BleetStyle {
-    static let mint = Color(red: 0.55, green: 0.87, blue: 0.76)
-    static let background = Color(red: 0.055, green: 0.065, blue: 0.075)
-    static let panel = Color(red: 0.105, green: 0.12, blue: 0.13)
+    static let mint = Color(red: 0.549, green: 0.871, blue: 0.761)         // #8cdec2
+    static let mintLow = Color(red: 0.133, green: 0.188, blue: 0.173)      // #22302c
+    static let background = Color(red: 0.055, green: 0.067, blue: 0.075)   // #0e1113
+    static let panel = Color(red: 0.090, green: 0.106, blue: 0.114)        // #171b1d
+    static let surface2 = Color(red: 0.122, green: 0.141, blue: 0.153)     // #1f2427
+    static let track = Color(red: 0.149, green: 0.173, blue: 0.184)        // #262c2f
+    static let hairline = Color.white.opacity(0.08)
+    static let baseline = Color(red: 0.227, green: 0.259, blue: 0.271)     // #3a4245
+    static let good = Color(red: 0.325, green: 0.773, blue: 0.337)         // #53c556
+    static let warning = Color(red: 0.984, green: 0.702, blue: 0.082)      // #fbb315
+    static let neutral = Color(red: 0.541, green: 0.576, blue: 0.569)      // #8a9391
+
+    /// Sequential mint ramp matching the web dashboard: near zero recedes toward the surface.
     static func heat(_ load: Double?) -> Color {
-        guard let load else { return .gray.opacity(0.25) }
-        switch load {
-        case ..<10: return Color(red: 0.16, green: 0.23, blue: 0.20)
-        case ..<30: return Color(red: 0.22, green: 0.40, blue: 0.33)
-        case ..<60: return Color(red: 0.43, green: 0.69, blue: 0.57)
-        case ..<85: return Color(red: 0.79, green: 0.67, blue: 0.42)
-        default: return Color(red: 0.88, green: 0.54, blue: 0.36)
+        guard let load else { return .clear }
+        let t = pow(min(1, max(0, load / 100)), 0.8)
+        let r = 0.133 + (0.549 - 0.133) * t
+        let g = 0.188 + (0.871 - 0.188) * t
+        let b = 0.173 + (0.761 - 0.173) * t
+        return Color(red: r, green: g, blue: b)
+    }
+}
+
+struct StatusDot: View {
+    let status: String?
+    var size: CGFloat = 9
+    var body: some View {
+        Group {
+            switch status {
+            case "online":
+                Circle().fill(BleetStyle.good)
+            case "degraded":
+                Circle().fill(BleetStyle.warning)
+            case "offline":
+                Circle().strokeBorder(BleetStyle.neutral, lineWidth: 1.5)
+            default:
+                RoundedRectangle(cornerRadius: 2).fill(BleetStyle.neutral)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(accessibilityText)
+    }
+    private var accessibilityText: String {
+        switch status {
+        case "online": "Online"
+        case "degraded": "Degraded"
+        case "offline": "Offline"
+        default: "Unconfirmed"
         }
     }
 }
+
+struct CompactMeterBar: View {
+    var label: String? = nil
+    let fraction: Double?
+    let valueText: String
+    var valueWidth: CGFloat? = nil
+
+    var body: some View {
+        HStack(spacing: 6) {
+            if let label {
+                Text(label)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            GeometryReader { geometry in
+                Capsule()
+                    .fill(BleetStyle.track)
+                    .overlay(alignment: .leading) {
+                        if let fraction {
+                            Capsule()
+                                .fill(BleetStyle.mint)
+                                .frame(width: max(fraction > 0 ? 2 : 0, geometry.size.width * fraction))
+                        }
+                    }
+                    .overlay {
+                        if fraction == nil {
+                            Capsule().strokeBorder(BleetStyle.baseline.opacity(0.8), lineWidth: 0.75)
+                        }
+                    }
+            }
+            .frame(height: 5)
+            .frame(minWidth: 26)
+            Text(valueText)
+                .font(.system(size: 11.5).monospacedDigit())
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .frame(minWidth: valueWidth, alignment: .trailing)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct CompactCPUStrip: View {
+    let cpu: CPU?
+    var showLabel: Bool = true
+
+    var body: some View {
+        let cores = cpu?.cores ?? []
+        if cpu?.hasPerCoreLoad == true, !cores.isEmpty {
+            HStack(spacing: 6) {
+                if showLabel {
+                    Text("CPU")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .fixedSize()
+                }
+                coreGrid(cores)
+                Spacer(minLength: 0)
+                Text(MetricFormat.percent(cpu?.usagePercent))
+                    .font(.system(size: 11.5).monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("CPU \(MetricFormat.percent(cpu?.usagePercent)), \(cores.count) cores")
+        } else {
+            CompactMeterBar(
+                label: showLabel ? "CPU" : nil,
+                fraction: cpu?.usagePercent.map { min(1, max(0, $0 / 100)) },
+                valueText: MetricFormat.percent(cpu?.usagePercent)
+            )
+        }
+    }
+
+    private func coreGrid(_ cores: [Core]) -> some View {
+        let count = cores.count
+        let columnsCount = count <= 8 ? count : (count <= 16 ? 8 : 16)
+        let cellSize: CGFloat = count <= 16 ? 7 : 6
+        let columns = Array(repeating: GridItem(.fixed(cellSize), spacing: 2), count: max(1, columnsCount))
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: 2) {
+            ForEach(cores.prefix(64)) { core in
+                RoundedRectangle(cornerRadius: 1.5)
+                    .fill(BleetStyle.heat(core.usagePercent))
+                    .overlay {
+                        if core.usagePercent == nil {
+                            RoundedRectangle(cornerRadius: 1.5)
+                                .strokeBorder(BleetStyle.baseline, lineWidth: 0.75)
+                        }
+                    }
+                    .frame(width: cellSize, height: cellSize)
+            }
+        }
+        .fixedSize()
+    }
+}
+
 struct CPUHeatmap: View {
     let cores: [Core]
     var selected: String? = nil
@@ -27,8 +163,13 @@ struct CPUHeatmap: View {
                 Button { select?(core.id) } label: {
                     RoundedRectangle(cornerRadius: 5)
                         .fill(BleetStyle.heat(core.usagePercent))
+                        .overlay {
+                            if core.usagePercent == nil {
+                                RoundedRectangle(cornerRadius: 5).strokeBorder(BleetStyle.baseline, lineWidth: 1)
+                            }
+                        }
                         .overlay { if selected == core.id { RoundedRectangle(cornerRadius: 5).stroke(.white, lineWidth: 2) } }
-                        .overlay { if showValues { Text(core.usagePercent.map { String(format: "%.0f", $0) } ?? "—").font(.system(.caption2, design: .monospaced)).foregroundStyle((core.usagePercent ?? 0) >= 30 ? .black : .white) } }
+                        .overlay { if showValues { Text(core.usagePercent.map { String(format: "%.0f", $0) } ?? "—").font(.system(.caption2, design: .monospaced)).foregroundStyle((core.usagePercent ?? 0) >= 55 ? .black : .white) } }
                         .aspectRatio(1.1, contentMode: .fit)
                 }
                 .buttonStyle(.plain)
@@ -38,6 +179,7 @@ struct CPUHeatmap: View {
         }
     }
 }
+
 struct GPUGauge: View {
     let usage: Double?
     var body: some View {
@@ -52,6 +194,7 @@ struct GPUGauge: View {
             .accessibilityElement(children: .ignore).accessibilityLabel("GPU load \(MetricFormat.percent(usage))")
     }
 }
+
 struct MemoryBar: View {
     let title: String
     let used: Double?
@@ -63,7 +206,7 @@ struct MemoryBar: View {
                 VStack(alignment: .leading, spacing: 4) { Text(title).fontWeight(.medium); values }
             }.font(.subheadline)
             GeometryReader { geometry in
-                Capsule().fill(.white.opacity(0.1)).overlay(alignment: .leading) {
+                Capsule().fill(BleetStyle.track).overlay(alignment: .leading) {
                     if let fraction = MetricFormat.fraction(used: used, total: total) { Capsule().fill(BleetStyle.mint).frame(width: geometry.size.width * fraction) }
                 }
             }.frame(height: 6)
