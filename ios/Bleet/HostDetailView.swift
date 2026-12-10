@@ -105,7 +105,7 @@ struct HostDetailView: View {
             }
             .scrollPosition(id: $upperSection)
             .onChange(of: upperSection) { old, section in
-                if let section, !(old == "memory" && section == "cpu" && scrolledSection != "memory") {
+                if let section, !(width >= 700 && old == "memory" && section == "cpu" && scrolledSection != "memory") {
                     scrolledSection = section
                 }
             }
