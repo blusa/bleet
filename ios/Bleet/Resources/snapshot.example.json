@@ -1,15 +1,26 @@
 {
   "schema_version": 1,
   "collected_at": "2026-11-15T02:00:00Z",
-  "gateway": { "id": "bleetd", "name": "ZORAK", "version": "0.1.0" },
+  "gateway": { "id": "bleetd", "name": "ZORAK", "version": "0.2.0" },
+  "sources": [
+    { "id": "tailscale", "status": "ok", "message": null, "checked_at": "2026-11-15T02:00:00Z", "hosts": 5 },
+    { "id": "zerotier", "status": "ok", "message": null, "checked_at": "2026-11-15T02:00:00Z", "hosts": 1 }
+  ],
   "hosts": [
     {
-      "id": "ts:brak", "name": "BRAK", "address": "brak.example.ts.net", "source": "tailscale",
+      "id": "ts:brak", "name": "BRAK", "address": "brak.example.ts.net", "source": "tailscale", "os": "linux", "collector": "ssh", "hidden": false,
       "status": "online", "ssh_online": true, "network_online": true, "is_t3": true, "enabled": true,
       "last_seen": "2026-11-15T02:00:00Z", "metrics_error": null,
       "capabilities": ["ssh", "t3"],
+      "t3": {
+        "installed": true, "running": 2, "waiting": 1, "error": null, "stale": false, "collected_at": "2026-11-15T02:00:00Z",
+        "threads": [
+          { "title": "Fine-tune speech encoder on new dataset", "project": "noctua", "provider": "claudeAgent", "model": "claude-opus-4", "started_at": "2026-11-15T01:42:00Z", "delegated": false, "running": true, "waiting": false },
+          { "title": "Review deployment checklist before merge", "project": "bleet", "provider": "codex", "model": "gpt-6.2-sol", "started_at": "2026-11-15T01:55:00Z", "delegated": false, "running": true, "waiting": true }
+        ]
+      },
       "metrics": {
-        "collected_at": "2026-11-15T02:00:00Z", "platform": "linux", "sample_window_ms": 1000,
+        "collected_at": "2026-11-15T02:00:00Z", "platform": "linux", "sample_window_ms": 1000, "stale": false,
         "cpu": {
           "name": "AMD Ryzen 9 5950X", "physical_cores": 16, "logical_cores": 32, "usage_percent": 34,
           "cores": [
@@ -37,6 +48,89 @@
           {"id":"GPU-demo-1","index":1,"name":"NVIDIA GeForce RTX 3090","usage_percent":64,"memory_total_bytes":25769803776,"memory_used_bytes":16106127360,"temperature_c":61,"power_w":244,"memory_kind":"dedicated"}
         ]
       }
+    },
+    {
+      "id": "ts:buster", "name": "BUSTER", "address": "buster.example.ts.net", "source": "tailscale", "os": "macos", "collector": "ssh", "hidden": false,
+      "status": "online", "ssh_online": true, "network_online": true, "is_t3": true, "enabled": true,
+      "last_seen": "2026-11-15T02:00:00Z", "metrics_error": null,
+      "capabilities": ["ssh", "t3"],
+      "t3": {
+        "installed": true, "running": 1, "waiting": 0, "error": null, "stale": false, "collected_at": "2026-11-15T02:00:00Z",
+        "threads": [
+          { "title": "Build iOS fleet list view", "project": "bleet", "provider": "codex", "model": "gemini-4-neon", "started_at": "2026-11-15T01:50:00Z", "delegated": false, "running": true, "waiting": false }
+        ]
+      },
+      "metrics": {
+        "collected_at": "2026-11-15T02:00:00Z", "platform": "macos", "sample_window_ms": 1000, "stale": false,
+        "cpu": { "name": "Apple M3 Max", "physical_cores": 16, "logical_cores": 16, "usage_percent": 28, "cores": [] },
+        "memory": { "total_bytes": 68719476736, "used_bytes": 41231686041, "kind": "unified" },
+        "gpus": [
+          { "id": "apple-m3-max", "index": 0, "name": "Apple M3 Max", "usage_percent": null, "memory_total_bytes": 68719476736, "memory_used_bytes": 41231686041, "temperature_c": null, "power_w": null, "memory_kind": "unified" }
+        ]
+      }
+    },
+    {
+      "id": "ts:dexter", "name": "DEXTER", "address": "dexter.example.ts.net", "source": "tailscale", "os": "linux", "collector": "ssh", "hidden": false,
+      "status": "online", "ssh_online": true, "network_online": true, "is_t3": true, "enabled": true,
+      "last_seen": "2026-11-15T02:00:00Z", "metrics_error": null,
+      "capabilities": ["ssh", "t3"],
+      "t3": { "installed": true, "running": 0, "waiting": 0, "error": null, "stale": false, "collected_at": "2026-11-15T02:00:00Z", "threads": [] },
+      "metrics": {
+        "collected_at": "2026-11-15T02:00:00Z", "platform": "linux", "sample_window_ms": 1000, "stale": false,
+        "cpu": {
+          "name": "AMD Ryzen 7 7800X3D", "physical_cores": 8, "logical_cores": 16, "usage_percent": 11,
+          "cores": [
+            {"id":"0:0","index":0,"usage_percent":8,"logical_ids":[0,8],"state":"ok"},
+            {"id":"0:1","index":1,"usage_percent":14,"logical_ids":[1,9],"state":"ok"},
+            {"id":"0:2","index":2,"usage_percent":6,"logical_ids":[2,10],"state":"ok"},
+            {"id":"0:3","index":3,"usage_percent":19,"logical_ids":[3,11],"state":"ok"},
+            {"id":"0:4","index":4,"usage_percent":9,"logical_ids":[4,12],"state":"ok"},
+            {"id":"0:5","index":5,"usage_percent":12,"logical_ids":[5,13],"state":"ok"},
+            {"id":"0:6","index":6,"usage_percent":7,"logical_ids":[6,14],"state":"ok"},
+            {"id":"0:7","index":7,"usage_percent":13,"logical_ids":[7,15],"state":"ok"}
+          ]
+        },
+        "memory": { "total_bytes": 34359738368, "used_bytes": 12884901888, "kind": "ram" },
+        "gpus": [
+          { "id": "GPU-dexter-0", "index": 0, "name": "NVIDIA GeForce RTX 4070", "usage_percent": 36, "memory_total_bytes": 12884901888, "memory_used_bytes": 322122547, "temperature_c": 41, "power_w": 14, "memory_kind": "dedicated" }
+        ]
+      }
+    },
+    {
+      "id": "ts:zorak", "name": "ZORAK", "address": "zorak.example.ts.net", "source": "tailscale", "os": "linux", "collector": "mounted_linux", "hidden": false,
+      "status": "online", "ssh_online": true, "network_online": true, "is_t3": false, "enabled": true,
+      "last_seen": "2026-11-15T02:00:00Z", "metrics_error": null,
+      "capabilities": ["ssh"],
+      "metrics": {
+        "collected_at": "2026-11-15T02:00:00Z", "platform": "linux", "sample_window_ms": 1000, "stale": false,
+        "cpu": {
+          "name": "Intel Core i5-12400", "physical_cores": 6, "logical_cores": 12, "usage_percent": 9,
+          "cores": [
+            {"id":"0:0","index":0,"usage_percent":12,"logical_ids":[0,6],"state":"ok"},
+            {"id":"0:1","index":1,"usage_percent":7,"logical_ids":[1,7],"state":"ok"},
+            {"id":"0:2","index":2,"usage_percent":15,"logical_ids":[2,8],"state":"ok"},
+            {"id":"0:3","index":3,"usage_percent":5,"logical_ids":[3,9],"state":"ok"},
+            {"id":"0:4","index":4,"usage_percent":8,"logical_ids":[4,10],"state":"ok"},
+            {"id":"0:5","index":5,"usage_percent":7,"logical_ids":[5,11],"state":"ok"}
+          ]
+        },
+        "memory": { "total_bytes": 68719476736, "used_bytes": 24696061952, "kind": "ram" },
+        "gpus": []
+      }
+    },
+    {
+      "id": "zt:spinlock:a1b2c3", "name": "worker-01", "address": "10.147.20.14", "source": "zerotier", "network": "spinlock", "os": "linux", "collector": "ssh", "hidden": false,
+      "status": "online", "ssh_online": false, "network_online": true, "is_t3": false, "enabled": true,
+      "last_seen": "2026-11-15T02:00:00Z", "metrics_error": "SSH key not authorized on this host (install the bleetd key via the fleet profile)",
+      "capabilities": [],
+      "metrics": null
+    },
+    {
+      "id": "ts:macbook-air", "name": "MacBook Air", "address": "macbook-air.example.ts.net", "source": "tailscale", "os": "macos", "collector": "ssh", "hidden": false,
+      "status": "offline", "ssh_online": false, "network_online": false, "is_t3": false, "enabled": true,
+      "last_seen": "2026-11-15T00:15:00Z", "metrics_error": "host offline",
+      "capabilities": [],
+      "metrics": null
     }
   ],
   "events": [],

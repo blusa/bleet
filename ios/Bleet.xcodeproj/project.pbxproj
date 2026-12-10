@@ -22,10 +22,12 @@
 		96B97FBD2FBC4CB7E69E1FBF /* SnapshotCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3379AC2F4043D73FE76D9EBD /* SnapshotCache.swift */; };
 		986EF6FE252A39CE39F5F63C /* snapshot.example.json in Resources */ = {isa = PBXBuildFile; fileRef = 170C306A75DD776178A08A68 /* snapshot.example.json */; };
 		B059F5B9E0204D137894990D /* APITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1376A1AD1640C077291A358 /* APITests.swift */; };
+		B069320AD3EC39F06BA4438E /* FleetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93216B64A774DF6AE9274CCE /* FleetView.swift */; };
 		C26E75367B994CE4ACAA97B9 /* ConnectionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E320C9B666216D393D68582D /* ConnectionView.swift */; };
 		C34515568B31FDCE4247FD36 /* BleetApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A87C76C8B77F802D1FFCF7B /* BleetApp.swift */; };
 		CADD3060F31A6A1388FADD11 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 5AAFFAA203434726ADD55570 /* PrivacyInfo.xcprivacy */; };
 		DBB50C7CBE9793155FA5E975 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 675F5AD557596449ECC8D64D /* PrivacyInfo.xcprivacy */; };
+		E1BEB65A84A8CC143138D88A /* HostDetailView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 000A1141EB33777160C02532 /* HostDetailView.swift */; };
 		ED11B683FD700FC5AD6A113B /* BleetWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3F7711ED1F1387881E5488B1 /* BleetWidgets.swift */; };
 		F7CEB0F0B9082BFE13714352 /* Session.swift in Sources */ = {isa = PBXBuildFile; fileRef = F474043C44EE442927F95DC0 /* Session.swift */; };
 /* End PBXBuildFile section */
@@ -62,6 +64,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		000A1141EB33777160C02532 /* HostDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostDetailView.swift; sourceTree = "<group>"; };
 		0A26749C1C7C2F5C55A72347 /* TerminalScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalScreen.swift; sourceTree = "<group>"; };
 		0BE3D3CBA7380CB878A1E697 /* BleetWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = BleetWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		170C306A75DD776178A08A68 /* snapshot.example.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = snapshot.example.json; sourceTree = "<group>"; };
@@ -78,6 +81,7 @@
 		86CB5C95B1DD8E5EF48005C1 /* BleetTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BleetTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		88850EB0B69BA2E679DEB92A /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		8A87C76C8B77F802D1FFCF7B /* BleetApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BleetApp.swift; sourceTree = "<group>"; };
+		93216B64A774DF6AE9274CCE /* FleetView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FleetView.swift; sourceTree = "<group>"; };
 		D1376A1AD1640C077291A358 /* APITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APITests.swift; sourceTree = "<group>"; };
 		D4AD804FC856EEC8A08E5A04 /* Models.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Models.swift; sourceTree = "<group>"; };
 		DAB711110729718569973900 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
@@ -115,6 +119,8 @@
 				6550B45728C22FC8DD55B934 /* Bleet.entitlements */,
 				8A87C76C8B77F802D1FFCF7B /* BleetApp.swift */,
 				E320C9B666216D393D68582D /* ConnectionView.swift */,
+				93216B64A774DF6AE9274CCE /* FleetView.swift */,
+				000A1141EB33777160C02532 /* HostDetailView.swift */,
 				88850EB0B69BA2E679DEB92A /* Info.plist */,
 				F474043C44EE442927F95DC0 /* Session.swift */,
 				0A26749C1C7C2F5C55A72347 /* TerminalScreen.swift */,
@@ -245,7 +251,7 @@
 			isa = PBXProject;
 			attributes = {
 				BuildIndependentTargetsInParallel = YES;
-				LastUpgradeCheck = 1430;
+				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					73DE94E73A32A7BA70B81B4B = {
 						DevelopmentTeam = VMGQ6AAMB5;
@@ -318,6 +324,8 @@
 			files = (
 				C34515568B31FDCE4247FD36 /* BleetApp.swift in Sources */,
 				C26E75367B994CE4ACAA97B9 /* ConnectionView.swift in Sources */,
+				B069320AD3EC39F06BA4438E /* FleetView.swift in Sources */,
+				E1BEB65A84A8CC143138D88A /* HostDetailView.swift in Sources */,
 				3907D595B6D1D3A957971E03 /* Instruments.swift in Sources */,
 				953F8027D55C2A27DC6E9472 /* Models.swift in Sources */,
 				F7CEB0F0B9082BFE13714352 /* Session.swift in Sources */,
