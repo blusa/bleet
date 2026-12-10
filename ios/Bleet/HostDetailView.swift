@@ -9,50 +9,17 @@ struct HostDetailView: View {
     private var host: Host? { store.snapshot?.hosts.first { $0.id == hostID } }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                if let host {
-                    if store.demo {
-                        notice("DEMO · Example hardware and readings", symbol: "square.grid.2x2", tint: BleetStyle.mint)
-                    } else if let collectedAt = store.snapshot?.collectedAt, Snapshot.isStale(collectedAt) {
-                        notice("Saved snapshot · last updated \(MetricFormat.relativeTime(collectedAt) ?? "earlier")", symbol: "clock")
-                    }
-                    header(host)
-                    if let error = store.error {
-                        notice(error, symbol: "wifi.exclamationmark")
-                    }
-                    if host.hasMetricsWarning {
-                        notice(host.statusNote(), symbol: "exclamationmark.triangle")
-                    } else if host.liveMetrics == nil {
-                        notice(host.statusNote(), symbol: "clock")
-                    }
-                    actions(host)
-                    if let t3 = host.t3, t3.installed == true, host.status != "offline" {
-                        t3Section(t3)
-                    }
-                    if let metrics = host.liveMetrics {
-                        cpuSection(metrics)
-                        memorySection(metrics)
-                        if let gpus = metrics.gpus, !gpus.isEmpty {
-                            gpuSection(gpus)
-                        } else if let gpuError = metrics.gpuError, !gpuError.isEmpty {
-                            notice("GPU metrics unavailable: \(gpuError)", symbol: "exclamationmark.triangle")
-                        }
-                    }
-                    Button {
-                        hardwarePresented = true
-                    } label: {
-                        HStack {
-                            Label("Hardware & exact values", systemImage: "info.circle")
-                            Spacer()
-                            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
-                        }
-                        .font(.subheadline)
-                        .foregroundStyle(.primary)
-                        .card()
-                    }
-                    .buttonStyle(.plain)
+        GeometryReader { geometry in
+            let wide = geometry.size.width >= 700
+            let tabletop = store.hingePose == .partiallyOpen && geometry.size.width > geometry.size.height
+            if let host {
+                if tabletop {
+                    tabletopLayout(host, width: geometry.size.width)
                 } else {
+                    standardLayout(host, wide: wide)
+                }
+            } else {
+                ScrollView {
                     ContentUnavailableView(
                         "Machine not found",
                         systemImage: "server.rack",
@@ -60,21 +27,137 @@ struct HostDetailView: View {
                     )
                     .padding(.top, 40)
                 }
+                .background(BleetStyle.background)
             }
-            .padding(16)
-            .frame(maxWidth: 900, alignment: .leading)
-            .frame(maxWidth: .infinity)
         }
         .background(BleetStyle.background)
         .navigationTitle(host?.name ?? "Machine")
         .navigationBarTitleDisplayMode(.inline)
-        .refreshable { await store.refresh() }
         .sheet(isPresented: $hardwarePresented) { HardwareView(host: host) }
         .onAppear {
             if let host, store.selection.hostID != host.id {
                 store.select(host)
             }
         }
+    }
+
+    private func standardLayout(_ host: Host, wide: Bool) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                banners(host)
+                header(host)
+                statusNotices(host)
+                actions(host)
+                if let t3 = host.t3, t3.installed == true, host.status != "offline" {
+                    t3Section(t3)
+                }
+                if let metrics = host.liveMetrics {
+                    metricsBlocks(metrics, wide: wide)
+                }
+                hardwareButton
+            }
+            .padding(wide ? 20 : 16)
+            .frame(maxWidth: 1000, alignment: .leading)
+            .frame(maxWidth: .infinity)
+        }
+        .refreshable { await store.refresh() }
+    }
+
+    /// iPhone Duo half-open tabletop layout: live instruments on the angled upper display,
+    /// controls and T3 threads on the lower display resting flat on the desk.
+    private func tabletopLayout(_ host: Host, width: CGFloat) -> some View {
+        VStack(spacing: 0) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    banners(host)
+                    header(host)
+                    statusNotices(host)
+                    if let metrics = host.liveMetrics {
+                        metricsBlocks(metrics, wide: width >= 700)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 1000, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .frame(maxHeight: .infinity)
+
+            Rectangle()
+                .fill(BleetStyle.hairline)
+                .frame(height: 1)
+
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    actions(host)
+                    if let t3 = host.t3, t3.installed == true, host.status != "offline" {
+                        t3Section(t3)
+                    }
+                    hardwareButton
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+                .frame(maxWidth: 1000, alignment: .leading)
+                .frame(maxWidth: .infinity)
+            }
+            .frame(maxHeight: .infinity)
+            .background(BleetStyle.panel.opacity(0.35))
+        }
+    }
+
+    @ViewBuilder
+    private func banners(_ host: Host) -> some View {
+        if store.demo {
+            notice("DEMO · Example hardware and readings", symbol: "square.grid.2x2", tint: BleetStyle.mint)
+        } else if let collectedAt = store.snapshot?.collectedAt, Snapshot.isStale(collectedAt) {
+            notice("Saved snapshot · last updated \(MetricFormat.relativeTime(collectedAt) ?? "earlier")", symbol: "clock")
+        }
+    }
+
+    @ViewBuilder
+    private func statusNotices(_ host: Host) -> some View {
+        if let error = store.error {
+            notice(error, symbol: "wifi.exclamationmark")
+        }
+        if host.hasMetricsWarning {
+            notice(host.statusNote(), symbol: "exclamationmark.triangle")
+        } else if host.liveMetrics == nil {
+            notice(host.statusNote(), symbol: "clock")
+        }
+    }
+
+    @ViewBuilder
+    private func metricsBlocks(_ metrics: Metrics, wide: Bool) -> some View {
+        if wide {
+            HStack(alignment: .top, spacing: 14) {
+                cpuSection(metrics)
+                memorySection(metrics)
+            }
+        } else {
+            cpuSection(metrics)
+            memorySection(metrics)
+        }
+        if let gpus = metrics.gpus, !gpus.isEmpty {
+            gpuSection(gpus)
+        } else if let gpuError = metrics.gpuError, !gpuError.isEmpty {
+            notice("GPU metrics unavailable: \(gpuError)", symbol: "exclamationmark.triangle")
+        }
+    }
+
+    private var hardwareButton: some View {
+        Button {
+            hardwarePresented = true
+        } label: {
+            HStack {
+                Label("Hardware & exact values", systemImage: "info.circle")
+                Spacer()
+                Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.primary)
+            .card()
+        }
+        .buttonStyle(.plain)
     }
 
     private func header(_ host: Host) -> some View {

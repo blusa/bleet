@@ -10,6 +10,7 @@ import SwiftUI
                 .preferredColorScheme(.dark)
                 .onOpenURL { store.deepLink($0) }
                 .onChange(of: scenePhase, initial: true) { _, phase in store.active(phase == .active) }
+                .observeHinge { store.hingePose = $0 }
         }
     }
 }
@@ -110,5 +111,25 @@ struct BleetWordmark: View {
         .fixedSize()
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Bleet")
+    }
+}
+
+extension View {
+    @ViewBuilder
+    func observeHinge(_ onChange: @escaping (HingePose) -> Void) -> some View {
+        if #available(iOS 27.1, *) {
+            self.onHingeChange { _, context in
+                let pose: HingePose
+                switch context.hinge?.status {
+                case .closed: pose = .closed
+                case .partiallyOpen: pose = .partiallyOpen
+                case .fullyOpen: pose = .fullyOpen
+                default: pose = .unknown
+                }
+                onChange(pose)
+            }
+        } else {
+            self
+        }
     }
 }

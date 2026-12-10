@@ -1,18 +1,20 @@
 import SwiftUI
 
 private enum FleetLayout {
-    static let machineMinWidth: CGFloat = 180
-    static let activityWidth: CGFloat = 130
-    static let cpuWidth: CGFloat = 150
-    static let ramWidth: CGFloat = 130
-    static let gpuWidth: CGFloat = 210
-    static let chevronWidth: CGFloat = 14
-    static let columnSpacing: CGFloat = 14
-    static let rowPadding: CGFloat = 13
-    static let pagePadding: CGFloat = 24
+    static let machineMinWidth: CGFloat = 142
+    static let activityWidth: CGFloat = 122
+    static let cpuWidth: CGFloat = 128
+    static let ramWidth: CGFloat = 112
+    static let gpuWidth: CGFloat = 178
+    static let chevronWidth: CGFloat = 10
+    static let columnSpacing: CGFloat = 10
+    static let rowPadding: CGFloat = 12
+    static let pagePadding: CGFloat = 20
+    /// Derived from column widths, spacing, and padding so unfolded iPhone Duo (~833pt safe width)
+    /// and portrait/landscape iPad (834pt+) render the aligned table without clipping.
     static let wideBreakpoint: CGFloat =
         machineMinWidth + activityWidth + cpuWidth + ramWidth + gpuWidth + chevronWidth
-        + columnSpacing * 5 + rowPadding * 2 + pagePadding * 2 + 22 // 980pt
+        + columnSpacing * 5 + rowPadding * 2 + pagePadding * 2 + 4 // 810pt
 }
 
 struct FleetListView: View {
@@ -575,7 +577,7 @@ private struct FleetHostRow: View {
                 CompactMeterBar(
                     label: nil,
                     fraction: MetricFormat.fraction(used: metrics.memory?.usedBytes, total: metrics.memory?.totalBytes),
-                    valueText: MetricFormat.memoryRatio(used: metrics.memory?.usedBytes, total: metrics.memory?.totalBytes)
+                    valueText: MetricFormat.memoryRatio(used: metrics.memory?.usedBytes, total: metrics.memory?.totalBytes, unit: "G")
                 )
                 .frame(width: FleetLayout.ramWidth, alignment: .leading)
                 wideGPULines(metrics.gpus ?? [])
@@ -645,7 +647,7 @@ private struct FleetHostRow: View {
                         Button(action: onToggleThreads) {
                             HStack(spacing: 4) {
                                 Text("!").fontWeight(.heavy)
-                                Text(!wide && runningCount > 0 ? "\(waitingCount)" : "Waiting · \(waitingCount)")
+                                Text(runningCount > 0 ? "\(waitingCount)" : "Waiting · \(waitingCount)")
                                     .monospacedDigit()
                                     .lineLimit(1)
                             }

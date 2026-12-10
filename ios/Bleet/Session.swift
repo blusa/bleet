@@ -88,6 +88,10 @@ struct Pairing: Decodable, Identifiable {
         return session.webSocketTask(with: request)
     }
 }
+enum HingePose: Equatable, Sendable {
+    case unknown, closed, partiallyOpen, fullyOpen
+}
+
 @MainActor @Observable final class AppStore {
     var server = UserDefaults.standard.string(forKey: "server") ?? "https://bleet.zorak.blusa.cloud" {
         didSet { if server != oldValue { invalidateRequests() } }
@@ -107,6 +111,7 @@ struct Pairing: Decodable, Identifiable {
     var search = ""
     var expandedThreads: Set<String> = []
     var navigationPath: [String] = []
+    var hingePose: HingePose = .unknown
     var error: String?
     var refreshing = false
     var settingsPresented = false
