@@ -5,6 +5,8 @@ struct HostDetailView: View {
     let hostID: String
     @State private var hardwarePresented = false
     @State private var scrolledSection: String?
+    @State private var upperSection: String?
+    @State private var lowerSection: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var host: Host? { store.snapshot?.hosts.first { $0.id == hostID } }
@@ -14,10 +16,26 @@ struct HostDetailView: View {
             let wide = geometry.size.width >= 700
             let tabletop = store.hingePose == .partiallyOpen && geometry.size.width > geometry.size.height
             if let host {
-                if tabletop {
-                    tabletopLayout(host, width: geometry.size.width)
-                } else {
-                    standardLayout(host, wide: wide)
+                Group {
+                    if tabletop {
+                        tabletopLayout(host, width: geometry.size.width)
+                    } else {
+                        standardLayout(host, wide: wide)
+                    }
+                }
+                .onChange(of: wide) { _, isWide in
+                    if isWide && scrolledSection == "memory" { scrolledSection = "cpu" }
+                    if isWide && upperSection == "memory" { upperSection = "cpu" }
+                }
+                .onChange(of: tabletop) { _, isTabletop in
+                    if isTabletop {
+                        let current = scrolledSection
+                        if current == "actions" || current == "t3" || current == "hardware" {
+                            lowerSection = current
+                        } else if let current {
+                            upperSection = (wide && current == "memory") ? "cpu" : current
+                        }
+                    }
                 }
             } else {
                 ScrollView {
@@ -85,7 +103,10 @@ struct HostDetailView: View {
                 .frame(maxWidth: 1000, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
-            .scrollPosition(id: $scrolledSection)
+            .scrollPosition(id: $upperSection)
+            .onChange(of: upperSection) { _, section in
+                if let section { scrolledSection = section }
+            }
             .refreshable { await store.refresh() }
             .frame(maxHeight: .infinity)
 
@@ -95,16 +116,21 @@ struct HostDetailView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    actions(host)
+                    actions(host).id("actions")
                     if let t3 = host.t3, t3.installed == true, host.status != "offline" {
-                        t3Section(t3)
+                        t3Section(t3).id("t3")
                     }
-                    hardwareButton
+                    hardwareButton.id("hardware")
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 1000, alignment: .leading)
                 .frame(maxWidth: .infinity)
+            }
+            .scrollPosition(id: $lowerSection)
+            .onChange(of: lowerSection) { _, section in
+                if let section { scrolledSection = section }
             }
             .frame(maxHeight: .infinity)
             .background(BleetStyle.panel.opacity(0.35))
