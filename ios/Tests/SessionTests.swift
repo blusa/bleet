@@ -94,6 +94,7 @@ private final class DelayedGateway: URLProtocol, @unchecked Sendable {
         let request = Task { await store.pair(hostID: "ts:brak") }
         await fulfillment(of: [started], timeout: 5)
         store.navigationPath = ["ts:buster"]
+        store.navigationPath = ["ts:brak"] // Leaving and returning must still discard the cancelled pairing.
         DelayedGateway.respond(pairing)
         await request.value
         XCTAssertNil(store.pairing)

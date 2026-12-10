@@ -110,7 +110,9 @@ enum HingePose: Equatable, Sendable {
     }
     var search = ""
     var expandedThreads: Set<String> = []
-    var navigationPath: [String] = []
+    var navigationPath: [String] = [] {
+        didSet { if navigationPath != oldValue { cancelPairing() } }
+    }
     var hingePose: HingePose = .unknown
     var error: String?
     var refreshing = false
@@ -125,6 +127,7 @@ enum HingePose: Equatable, Sendable {
     private var polling: Task<Void, Never>?
     private var pairingRequest: Task<Pairing, Error>?
     private var generation = 0
+    private var pairingGeneration = 0
     private var foregroundActive = false
 
     var host: Host? { snapshot?.hosts.first { $0.id == selection.hostID } }
@@ -217,23 +220,32 @@ enum HingePose: Equatable, Sendable {
     }
     func pair(hostID: String) async {
         guard foregroundActive, !demo, !pairingBusy else { return }
-        let version = generation, origin = server, originPath = navigationPath
+        let version = generation, pairVersion = pairingGeneration, origin = server
         let request = Task { try await client.pair(server: origin, host: hostID) }
         pairingRequest = request; pairingBusy = true; pairingHostID = hostID
-        defer { if version == generation { pairingBusy = false; pairingHostID = nil; pairingRequest = nil } }
+        defer {
+            if version == generation, pairVersion == pairingGeneration {
+                pairingBusy = false; pairingHostID = nil; pairingRequest = nil
+            }
+        }
         do {
             let response = try await request.value
-            guard version == generation, origin == server, foregroundActive, !demo, !Task.isCancelled, navigationPath == originPath else { return }
+            guard version == generation, pairVersion == pairingGeneration, origin == server, foregroundActive, !demo, !Task.isCancelled else { return }
             pairing = response
         } catch {
-            guard version == generation, origin == server, foregroundActive, !Task.isCancelled else { return }
+            guard version == generation, pairVersion == pairingGeneration, origin == server, foregroundActive, !Task.isCancelled else { return }
             self.error = APIError.unavailable.localizedDescription
         }
     }
+    private func cancelPairing() {
+        pairingGeneration += 1
+        pairingRequest?.cancel(); pairingRequest = nil
+        pairing = nil; pairingBusy = false; pairingHostID = nil
+    }
     private func invalidateRequests() {
         generation += 1
-        pairingRequest?.cancel(); pairingRequest = nil
-        pairing = nil; pairingBusy = false; pairingHostID = nil; refreshing = false; terminalHost = nil
+        cancelPairing()
+        refreshing = false; terminalHost = nil
     }
     func deepLink(_ url: URL) {
         guard url.scheme == "bleet" else { return }

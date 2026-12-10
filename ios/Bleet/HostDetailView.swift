@@ -4,6 +4,7 @@ struct HostDetailView: View {
     @Bindable var store: AppStore
     let hostID: String
     @State private var hardwarePresented = false
+    @State private var scrolledSection: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
     private var host: Host? { store.snapshot?.hosts.first { $0.id == hostID } }
@@ -45,21 +46,23 @@ struct HostDetailView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 banners(host)
-                header(host)
+                header(host).id("header")
                 statusNotices(host)
-                actions(host)
+                actions(host).id("actions")
                 if let t3 = host.t3, t3.installed == true, host.status != "offline" {
-                    t3Section(t3)
+                    t3Section(t3).id("t3")
                 }
                 if let metrics = host.liveMetrics {
                     metricsBlocks(metrics, wide: wide)
                 }
-                hardwareButton
+                hardwareButton.id("hardware")
             }
+            .scrollTargetLayout()
             .padding(wide ? 20 : 16)
             .frame(maxWidth: 1000, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .scrollPosition(id: $scrolledSection)
         .refreshable { await store.refresh() }
     }
 
@@ -70,17 +73,20 @@ struct HostDetailView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
                     banners(host)
-                    header(host)
+                    header(host).id("header")
                     statusNotices(host)
                     if let metrics = host.liveMetrics {
                         metricsBlocks(metrics, wide: width >= 700)
                     }
                 }
+                .scrollTargetLayout()
                 .padding(.horizontal, 20)
                 .padding(.vertical, 12)
                 .frame(maxWidth: 1000, alignment: .leading)
                 .frame(maxWidth: .infinity)
             }
+            .scrollPosition(id: $scrolledSection)
+            .refreshable { await store.refresh() }
             .frame(maxHeight: .infinity)
 
             Rectangle()
@@ -133,14 +139,15 @@ struct HostDetailView: View {
                 cpuSection(metrics)
                 memorySection(metrics)
             }
+            .id("cpu")
         } else {
-            cpuSection(metrics)
-            memorySection(metrics)
+            cpuSection(metrics).id("cpu")
+            memorySection(metrics).id("memory")
         }
         if let gpus = metrics.gpus, !gpus.isEmpty {
-            gpuSection(gpus)
+            gpuSection(gpus).id("gpus")
         } else if let gpuError = metrics.gpuError, !gpuError.isEmpty {
-            notice("GPU metrics unavailable: \(gpuError)", symbol: "exclamationmark.triangle")
+            notice("GPU metrics unavailable: \(gpuError)", symbol: "exclamationmark.triangle").id("gpus")
         }
     }
 

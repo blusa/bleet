@@ -130,10 +130,12 @@ struct CompactCPUStrip: View {
 
     private func coreGrid(_ cores: [Core]) -> some View {
         let count = cores.count
-        let columnsCount = count <= 8 ? count : (count <= 16 ? 8 : 16)
-        let cellSize: CGFloat = count <= 16 ? 7 : 6
-        let columns = Array(repeating: GridItem(.fixed(cellSize), spacing: 2), count: max(1, columnsCount))
-        return LazyVGrid(columns: columns, alignment: .leading, spacing: 2) {
+        // Max grid width stays <= 76.5pt (fits 128pt CPU column alongside spacing and 100% label).
+        let columnsCount = count <= 8 ? count : (count <= 16 ? 8 : 12)
+        let cellSize: CGFloat = count <= 16 ? 7 : 5
+        let spacing: CGFloat = count <= 16 ? 2 : 1.5
+        let columns = Array(repeating: GridItem(.fixed(cellSize), spacing: spacing), count: max(1, columnsCount))
+        return LazyVGrid(columns: columns, alignment: .leading, spacing: spacing) {
             ForEach(cores.prefix(64)) { core in
                 RoundedRectangle(cornerRadius: 1.5)
                     .fill(BleetStyle.heat(core.usagePercent))
